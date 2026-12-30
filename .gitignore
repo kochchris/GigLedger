@@ -1,0 +1,36 @@
+.DS_Store
+
+# Personal financial data: never commit
+data/
+backups/
+exports/
+*.db
+*.db-*
+*.db.*
+*.sqlite
+*.sqlite3
+*.sqlite-*
+*.sqlite3-*
+*.csv
+*.xlsx
+
+# Settings, keys and logs (config.example.json is the one to share)
+config.json
+phone.json
+gas_price.json
+.env
+.env.*
+*.pem
+*.key
+*.log
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+.venv
+venv/
+
+# Builds
+build/
+*.app

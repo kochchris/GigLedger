@@ -1,0 +1,55 @@
+{
+ "version": 0.6,
+ "osm3s": {
+  "copyright": "The data included in this document is from www.openstreetmap.org. The data is made available under ODbL."
+ },
+ "elements": [
+  {
+   "type": "way",
+   "id": 202,
+   "center": {
+    "lat": 40.02,
+    "lon": -30.0
+   },
+   "tags": {
+    "amenity": "fuel",
+    "brand": "Fakeco",
+    "name": "Fakeco Express",
+    "building": "roof"
+   }
+  },
+  {
+   "type": "node",
+   "id": 101,
+   "lat": 40.001,
+   "lon": -30.0,
+   "tags": {
+    "amenity": "fuel",
+    "brand": "Testgas",
+    "addr:housenumber": "12",
+    "addr:street": "Sample & Main St",
+    "addr:city": "Sampleville"
+   }
+  },
+  {
+   "type": "node",
+   "id": 103,
+   "lat": 39.98,
+   "lon": -29.9712,
+   "tags": {
+    "amenity": "fuel"
+   }
+  },
+  {
+   "type": "node",
+   "id": 104,
+   "lat": 40.0001,
+   "lon": -30.0,
+   "tags": {
+    "amenity": "fuel",
+    "name": "Fake Fleet Depot",
+    "access": "private"
+   }
+  }
+ ]
+}

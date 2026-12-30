@@ -1,0 +1,5 @@
+# Only the web UI needs these; the CLI runs on plain Python.
+# httpx is used only by the tests.
+fastapi~=0.168
+uvicorn~=0.58
+httpx~=0.29

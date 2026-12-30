@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" media="(prefers-color-scheme: light)" content="#f9f9f9">
+  <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#0b0b0b">
+  <title>GigLedger: Settings</title>
+  <link rel="stylesheet" href="/static/app.css">
+  <script src="/static/app.js"></script>
+</head>
+<body>
+<main>
+  <header class="page"><h1>Settings</h1></header>
+  <div class="split">
+    <div class="grid">
+      <section class="card">
+        <button id="push" type="button" class="switch" role="switch" aria-checked="false" disabled>
+          <span><strong>Push week</strong><span id="push-note" class="muted">Loading…</span></span>
+          <span class="track"><span class="knob"></span></span>
+        </button>
+        <p id="push-error" class="form-error" role="alert"></p>
+      </section>
+      <form id="gas-auto" class="card" novalidate>
+        <button id="auto" type="button" class="switch" role="switch" aria-checked="false" disabled>
+          <span><strong>Auto gas price</strong><span id="auto-note" class="muted">EIA weekly average</span></span>
+          <span class="track"><span class="knob"></span></span>
+        </button>
+        <div id="eia"></div>
+        <div class="field notes">
+          <label for="gas_region">Region</label>
+          <select id="gas_region" name="gas_region"><option value="">Choose a region</option></select>
+          <p class="field-error" id="gas_region-error"></p>
+        </div>
+        <div class="field notes">
+          <label for="eia_key">EIA API key</label>
+          <input id="eia_key" name="eia_key" autocomplete="off" autocapitalize="off" spellcheck="false">
+          <p class="field-error" id="eia_key-error"></p>
+          <p class="muted small">Free from <a href="https://www.eia.gov/opendata/register.php" target="_blank" rel="noopener">eia.gov</a>. Kept on this Mac only.</p>
+        </div>
+        <p class="form-error" role="alert"></p>
+        <div class="actions"><button class="primary">Save</button></div>
+      </form>
+      <form id="home" class="card fields" novalidate>
+        <h2 class="wide">Home, for Gas near me</h2>
+        <div class="field">
+          <label for="home_lat">Latitude</label>
+          <input id="home_lat" name="home_lat" autocomplete="off">
+          <p class="field-error" id="home_lat-error"></p>
+        </div>
+        <div class="field">
+          <label for="home_lng">Longitude</label>
+          <input id="home_lng" name="home_lng" autocomplete="off">
+          <p class="field-error" id="home_lng-error"></p>
+        </div>
+        <p class="muted small wide">Optional, for finding stations near you. OpenStreetMap is sent this point when you open <a href="/gas">Gas near me</a>; nothing is sent until you set it.</p>
+        <p class="form-error wide" role="alert"></p>
+        <button class="primary wide">Save home</button>
+      </form>
+    </div>
+    <form id="form" class="card fields" novalidate>
+      <div class="field">
+        <label for="weekly_target">Normal target $</label>
+        <input id="weekly_target" name="weekly_target" inputmode="decimal" autocomplete="off">
+        <p class="field-error" id="weekly_target-error"></p>
+      </div>
+      <div class="field">
+        <label for="push_target">Push target $</label>
+        <input id="push_target" name="push_target" inputmode="decimal" autocomplete="off">
+        <p class="field-error" id="push_target-error"></p>
+      </div>
+      <div class="field">
+        <label for="mpg">Miles per gallon</label>
+        <input id="mpg" name="mpg" inputmode="decimal" autocomplete="off">
+        <p class="field-error" id="mpg-error"></p>
+      </div>
+      <div class="field">
+        <label for="gas_price">Manual gas $ per gallon</label>
+        <input id="gas_price" name="gas_price" inputmode="decimal" autocomplete="off">
+        <p class="field-error" id="gas_price-error"></p>
+      </div>
+      <p id="per-mile" class="muted wide"></p>
+      <p class="form-error wide" role="alert"></p>
+      <button class="primary wide">Save settings</button>
+    </form>
+  </div>
+</main>
+<script src="/static/settings.js"></script>
+</body>
+</html>

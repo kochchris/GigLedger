@@ -1,0 +1,62 @@
+{
+ "response": {
+  "total": "1760",
+  "dateFormat": "YYYY-MM-DD",
+  "frequency": "weekly",
+  "data": [
+   {
+    "period": "2020-12-14",
+    "duoarea": "R20",
+    "area-name": "PADD 2",
+    "product": "EPMR",
+    "product-name": "Regular Gasoline",
+    "process": "PTE",
+    "process-name": "Retail Sales",
+    "series": "EMM_EPMR_PTE_R20_DPG",
+    "series-description": "Midwest (PADD 2) Regular All Formulations Retail Gasoline Prices (Dollars per Gallon)",
+    "value": "3.255",
+    "units": "$/GAL"
+   },
+   {
+    "period": "2020-12-28",
+    "duoarea": "R20",
+    "area-name": "PADD 2",
+    "product": "EPMR",
+    "product-name": "Regular Gasoline",
+    "process": "PTE",
+    "process-name": "Retail Sales",
+    "series": "EMM_EPMR_PTE_R20_DPG",
+    "series-description": "Midwest (PADD 2) Regular All Formulations Retail Gasoline Prices (Dollars per Gallon)",
+    "value": null,
+    "units": "$/GAL"
+   },
+   {
+    "period": "2020-12-21",
+    "duoarea": "R20",
+    "area-name": "PADD 2",
+    "product": "EPMR",
+    "product-name": "Regular Gasoline",
+    "process": "PTE",
+    "process-name": "Retail Sales",
+    "series": "EMM_EPMR_PTE_R20_DPG",
+    "series-description": "Midwest (PADD 2) Regular All Formulations Retail Gasoline Prices (Dollars per Gallon)",
+    "value": "3.183",
+    "units": "$/GAL"
+   },
+   {
+    "period": "2020-12-28",
+    "duoarea": "R20",
+    "area-name": "PADD 2",
+    "product": "EPMR",
+    "product-name": "Regular Gasoline",
+    "process": "PTE",
+    "process-name": "Retail Sales",
+    "series": "SOME_OTHER_SERIES",
+    "series-description": "Midwest (PADD 2) Regular All Formulations Retail Gasoline Prices (Dollars per Gallon)",
+    "value": "9.999",
+    "units": "$/GAL"
+   }
+  ]
+ },
+ "apiVersion": "2.1.14"
+}

@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" media="(prefers-color-scheme: light)" content="#f9f9f9">
+  <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#0b0b0b">
+  <title>GigLedger: Add shift</title>
+  <link rel="stylesheet" href="/static/app.css">
+  <script src="/static/app.js"></script>
+</head>
+<body>
+<main>
+  <header class="page"><h1 id="title">Add shift</h1></header>
+  <div class="split">
+    <aside id="saved" role="status"></aside>
+    <form id="form" class="card fields" novalidate>
+      <div class="field">
+        <label for="date">Date</label>
+        <input id="date" name="date" type="date">
+        <p class="field-error" id="date-error"></p>
+      </div>
+      <div class="field">
+        <label for="start_time">Start time</label>
+        <input id="start_time" name="start_time" type="time">
+        <p class="field-error" id="start_time-error"></p>
+      </div>
+      <div class="field">
+        <label for="end_time">End time</label>
+        <input id="end_time" name="end_time" type="time">
+        <p class="field-error" id="end_time-error"></p>
+      </div>
+      <label id="next-day" class="check wide" hidden>
+        <input id="ends_next_day" type="checkbox">
+        <span>Ends next day <span id="next-day-note" class="muted"></span></span>
+      </label>
+      <div class="field">
+        <label for="miles">Miles</label>
+        <input id="miles" name="miles" inputmode="decimal" autocomplete="off">
+        <p class="field-error" id="miles-error"></p>
+      </div>
+      <div class="field">
+        <label for="gross">Gross earnings $</label>
+        <input id="gross" name="gross" inputmode="decimal" autocomplete="off">
+        <p class="field-error" id="gross-error"></p>
+      </div>
+      <fieldset class="wide">
+        <legend>Apps used <span class="muted">(optional)</span></legend>
+        <div id="apps" class="chips"></div>
+        <p class="field-error" id="apps_used-error"></p>
+      </fieldset>
+      <div class="field wide">
+        <label for="notes">Notes <span class="muted">(optional)</span></label>
+        <input id="notes" name="notes" autocomplete="off">
+        <p class="field-error" id="notes-error"></p>
+      </div>
+      <section id="preview" class="wide" aria-live="polite" hidden></section>
+      <p class="form-error wide" role="alert"></p>
+      <button class="primary wide">Save shift</button>
+    </form>
+  </div>
+</main>
+<script src="/static/add.js"></script>
+</body>
+</html>

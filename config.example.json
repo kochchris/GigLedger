@@ -1,0 +1,10 @@
+{
+  "weekly_target": 500,
+  "push_target": 750,
+  "push_week": false,
+  "mpg": 30,
+  "gas_price": 3.00,
+  "gas_auto": false,
+  "gas_region": "",
+  "eia_key": ""
+}
