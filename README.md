@@ -2,7 +2,7 @@
 
 A local-first earnings tracker for delivery drivers on DoorDash, Grubhub and Uber.
 
-Log a shift in under 30 seconds and see whether it was worth it: $/hour, $/mile,
+Log a shift in under 30 seconds and see whether it was worth it: pay per hour and per mile,
 progress against your weekly target, and how much to set aside for tax. Drivers
 often run several apps at once, so a shift is one combined block.
 
@@ -52,7 +52,7 @@ python3 -m gigledger week --last        # previous week; add --tax-moved to tick
 python3 -m gigledger list               # recent shifts, newest first
 python3 -m gigledger edit 3             # change shift 3; Enter keeps a value
 python3 -m gigledger delete 3           # remove shift 3 (id from list), asks first
-python3 -m gigledger export              # CSV of all shifts, into the data folder
+python3 -m gigledger export             # CSV of all shifts, into the data folder
 ```
 
 A shift that ends past midnight is one shift: enter the times as they were, and
