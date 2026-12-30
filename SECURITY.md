@@ -13,6 +13,8 @@ Only these, and only if you use them:
 - **Gas near me** sends the home point you set in Settings to OpenStreetMap's
   Overpass service. With no home point set, nothing is sent.
 - **Station links** open Google Maps or GasBuddy in your browser.
+- **Nightly backups** (off by default) go to a folder you pick. If that folder syncs to a
+  cloud service, so do your shifts. Your EIA key is never in a backup.
 - **Phone access** (off by default) goes through your own Tailscale network.
 
 ## How it's protected

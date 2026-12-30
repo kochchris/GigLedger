@@ -44,42 +44,42 @@ class CliCase(unittest.TestCase):
 class AddTest(CliCase):
     def test_saves_what_was_entered_and_the_gas_settings(self):
         config_file(self.root).write_text('{"mpg": 25, "gas_price": 4}')
-        code, out = self.run_cli("add", answers=["", "5pm", "9pm", "40", "100", "rain", ""])
+        code, out = self.run_cli("add", answers=["", "5pm", "9pm", "40", "100", "", "rain", ""])
         self.assertEqual(code, 0)
         self.assertIn("Gas (est.) $6.40", out)
         self.assertIn("40 mi x ($4.00 / 25 mpg)", out)
         self.assertEqual(tuple(self.conn.execute("SELECT * FROM shifts").fetchone()),
-                         (1, "2020-12-23", "17:00", "21:00", 40.0, 100.0, 25.0, 4.0, "", "rain"))
+                         (1, TODAY.isoformat(), "17:00", "21:00", 40.0, 100.0, 25.0, 4.0, "", "rain", 0.0))
 
     def test_never_asks_for_app_or_gas(self):
         with contextlib.redirect_stdout(io.StringIO()), mock.patch("builtins.input", side_effect=[
-                "", "5pm", "9pm", "40", "100", "", ""]) as ask:
+                "", "5pm", "9pm", "40", "100", "", "", ""]) as ask:
             cli.main(["add"], root=self.root, today=TODAY)
         prompts = " ".join(c.args[0] for c in ask.call_args_list).lower()
         self.assertNotRegex(prompts, r"\bapp\b|gas")
 
     def test_bad_answers_are_asked_again(self):
         code, out = self.run_cli("add", answers=[
-            "tomorrow", "", "5pm", "5pm", "4pm", "n", "9pm", "-3", "40", "lots", "100", "", "y"])
+            "tomorrow", "", "5pm", "5pm", "4pm", "n", "9pm", "-3", "40", "lots", "100", "", "", "y"])
         self.assertEqual(code, 0)
         self.assertIn("can't be the same", out)
         self.assertEqual([tuple(r) for r in self.conn.execute("SELECT start_time, end_time FROM shifts")], [("17:00", "21:00")])
 
     def test_overnight(self):
-        code, out = self.run_cli("add", answers=["", "11:05pm", "1:25am", "", "12", "47.77", "", ""])
+        code, out = self.run_cli("add", answers=["", "11:05pm", "1:25am", "", "12", "47.77", "", "", ""])
         self.assertEqual(code, 0)
         self.assertIn("23:05-01:25 (+1)  2.33 h", out)
         self.assertIn("23:05-01:25 (+1)", self.run_cli("list")[1])
 
     def test_a_normal_shift_is_not_asked_about_the_next_day(self):
         with contextlib.redirect_stdout(io.StringIO()) as out, mock.patch("builtins.input", side_effect=[
-                "", "5pm", "9pm", "40", "100", "", ""]) as ask:
+                "", "5pm", "9pm", "40", "100", "", "", ""]) as ask:
             cli.main(["add"], root=self.root, today=TODAY)
         self.assertFalse([c for c in ask.call_args_list if "next day" in c.args[0]])
         self.assertNotIn("+1", out.getvalue())
 
     def test_decline_or_interrupt_saves_nothing(self):
-        answers = ["", "5pm", "9pm", "40", "100", ""]
+        answers = ["", "5pm", "9pm", "40", "100", "", ""]
         self.assertEqual(self.run_cli("add", answers=[*answers, "n"])[0], 1)
         self.assertEqual(self.run_cli("add", answers=answers[:3])[0], 1)
         self.assertEqual(self.count(), 0)
@@ -101,24 +101,24 @@ class EditTest(CliCase):
 
     def test_enter_keeps_each_value_and_the_old_gas_price(self):
         before = self.rows()
-        code, out = self.run_cli("edit", "2", answers=["", "", "", "", "120", "", "y"])
+        code, out = self.run_cli("edit", "2", answers=["", "", "", "", "120", "", "", "y"])
         self.assertEqual(code, 0)
         self.assertIn("Gas (est.) $3.00", out)
-        self.assertEqual(self.rows(), [before[0], (2, "2020-12-22", "17:00", "21:00", 30.0, 120.0, 30.0, 3.0, "uber", "rain")])
+        self.assertEqual(self.rows(), [before[0], (2, "2020-12-22", "17:00", "21:00", 30.0, 120.0, 30.0, 3.0, "uber", "rain", 0.0)])
 
     def test_same_checks_as_add_and_notes_can_be_cleared(self):
-        self.run_cli("edit", "2", answers=["", "10pm", "", "n", "11pm", "", "", "-", ""])  # "n": the old 9pm end no longer fits
-        self.assertEqual(self.rows()[1][2:4] + self.rows()[1][-1:], ("22:00", "23:00", ""))
+        self.run_cli("edit", "2", answers=["", "10pm", "", "n", "11pm", "", "", "", "-", ""])  # "n": the old 9pm end no longer fits
+        self.assertEqual(self.rows()[1][2:4] + self.rows()[1][-2:-1], ("22:00", "23:00", ""))
 
     def test_edit_to_overnight(self):
-        self.run_cli("edit", "2", answers=["", "", "1:25am", "y", "", "", "", "y"])
+        self.run_cli("edit", "2", answers=["", "", "1:25am", "y", "", "", "", "", "y"])
         self.assertEqual(self.rows()[1][1:4], ("2020-12-22", "17:00", "01:25"))
-        self.assertIn("Nothing changed", self.run_cli("edit", "2", answers=["", "", "", "", "", "", ""])[1])
+        self.assertIn("Nothing changed", self.run_cli("edit", "2", answers=["", "", "", "", "", "", "", ""])[1])
 
     def test_no_change_decline_or_unknown_id(self):
         before = self.rows()
-        self.assertIn("Nothing changed", self.run_cli("edit", "2", answers=[""] * 6)[1])
-        self.assertEqual(self.run_cli("edit", "2", answers=["", "", "", "", "5", "", "n"])[0], 1)
+        self.assertIn("Nothing changed", self.run_cli("edit", "2", answers=[""] * 7)[1])
+        self.assertEqual(self.run_cli("edit", "2", answers=["", "", "", "", "5", "", "", "n"])[0], 1)
         self.assertEqual(self.run_cli("edit", "99")[0], 1)
         self.assertEqual(self.rows(), before)
 
@@ -157,14 +157,6 @@ class WeekTest(CliCase):
         config_file(self.root).write_text('{"push_week": true}')
         self.assertIn("of $750.00 gross (0%), $750.00 to go [push week]", self.run_cli("week")[1])
 
-    def test_tax_checkbox(self):
-        self.seed("2020-12-21")
-        self.assertIn("[ ] not moved", self.run_cli("week")[1])
-        self.assertIn("[x] $20.00 moved", self.run_cli("week", "--tax-moved")[1])
-        self.seed("2020-12-22", gross="53.00")
-        self.assertIn("$10.00 still to move", self.run_cli("week")[1])
-        self.assertIn("[ ] not moved", self.run_cli("week", "--tax-not-moved")[1])
-
     def test_last_shows_only_the_previous_week(self):
         self.seed("2020-12-13", gross="1")    # Sunday two weeks back
         self.seed("2020-12-14", gross="100")  # Monday
@@ -175,14 +167,6 @@ class WeekTest(CliCase):
                 out = self.run_cli("week", "--last", today=today)[1]
                 self.assertIn("Week of Mon 2020-12-14 to Sun 2020-12-20", out)
                 self.assertIn("$300.00 of $500.00", out)
-
-    def test_last_ticks_only_the_previous_week(self):
-        self.seed("2020-12-20")
-        self.seed("2020-12-21", gross="53.00")
-        self.assertIn("[x] $20.00 moved", self.run_cli("week", "--last", "--tax-moved")[1])
-        self.assertIn("[x] $20.00 moved", self.run_cli("week", "--last")[1])
-        self.assertIn("[ ] not moved", self.run_cli("week")[1])
-        self.assertIn("[ ] not moved", self.run_cli("week", "--last", "--tax-not-moved")[1])
 
     def test_empty_week(self):
         code, out = self.run_cli("week")
@@ -258,7 +242,7 @@ class ConfigTest(CliCase):
     def test_defaults_and_bad_values(self):
         path = config_file(self.root)
         cfg = config.load(path)
-        self.assertEqual((cfg.target, cfg.push_target, cfg.mpg, cfg.gas_price), (500, 750, 30, D("3.00")))
+        self.assertEqual((cfg.target_on(TODAY), cfg.push_target, cfg.mpg, cfg.gas_price), (500, 750, 30, D("3.00")))
         self.assertEqual((cfg.home, cfg.gas_region, cfg.gas_auto, cfg.eia_key), (None, "", False, ""))  # yours to choose
         for bad in ("{", "[]", '{"weekly_target": 0}', '{"push_target": 0}', '{"mpg": 0}', '{"mpg": "x"}',
                     '{"gas_price": -1}', '{"push_week": 1}', '{"weekly_target": true}',

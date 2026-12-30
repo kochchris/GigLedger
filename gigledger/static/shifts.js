@@ -26,8 +26,8 @@ function card(s) {
     el("div", { className: "between" }, el("h2", { textContent: day(s.date) }), hourlyTag(s)),
     el("p", { className: "muted small", textContent: `${span(s)} · #${s.id}` }),
     el("p", { className: "gross", textContent: money(s.gross) }),
-    facts(["Net", money(s.net)], ["Gas (est.)", money(s.gas)], ["Tax", money(s.tax)],
-      ["Hours", s.hours], ["Miles", s.miles], ["$/mile", money(s.per_mile)]));
+    facts(["Net after gas", money(s.net)], ["Gas (est.)", money(s.gas)], ["Tax", money(s.tax)],
+      ["Hours", s.hours], ["Miles", s.miles], ["$/mile", money(s.per_mile)], ...(Number(s.tolls) ? [["Tolls, parking", money(s.tolls)]] : [])), trueFacts(s));
   if (s.apps_used.length) node.append(el("p", { className: "tags" }, ...s.apps_used.map((a) => el("span", { className: "tag", textContent: APP_NAMES[a] }))));
   if (s.notes) node.append(el("p", { className: "notes", textContent: s.notes }));
   node.append(el("div", { className: "actions" }, edit, remove), error);

@@ -48,10 +48,8 @@ class WebCase(unittest.TestCase):
     def week(self):
         return self.client.get("/api/week").json()
 
-    def tick(self, moved=True, **changes):
-        w = self.week()
-        return self.client.put("/api/tax-moved", json={
-            "week_start": w["start"], "moved": moved, "owed": w["combined"]["tax"]} | changes)
+    def pay(self, amount, **more):
+        return self.client.post("/api/tax-payments", json={"amount": amount} | more)
 
     def run_cli(self, *argv, answers=()):
         out = io.StringIO()
@@ -62,7 +60,7 @@ class WebCase(unittest.TestCase):
 
 class PagesTest(WebCase):
     def test_pages_and_their_files_load(self):
-        for path in ("/", "/add", "/edit?id=1", "/shifts", "/charts", "/settings", "/gas"):
+        for path in ("/", "/add", "/edit?id=1", "/shifts", "/charts", "/settings", "/gas", "/tax"):
             res = self.client.get(path)
             self.assertEqual(res.status_code, 200, path)
             for asset in re.findall(r'(?:src|href)="(/static/[^"]+)"', res.text):
@@ -85,7 +83,7 @@ class ShiftsTest(WebCase):
         self.assertEqual((s["date"], s["apps_used"], s["tax"]), ("2020-12-23", [], "20.00"))
 
     BAD = (("date", "2020-12-24"), ("date", "soon"), ("apps_used", ["lyft"]), ("start_time", ""), ("end_time", "17:00"),
-           ("miles", "-1"), ("miles", ""), ("gross", "nan"), ("gross", "1.234"))
+           ("miles", "-1"), ("miles", ""), ("gross", "nan"), ("gross", "1.234"), ("tolls", "-1"), ("tolls", "x"))
 
     def test_bad_fields_are_named_and_nothing_is_saved(self):
         for field, bad in self.BAD:
@@ -109,7 +107,7 @@ class ShiftsTest(WebCase):
         night = {"start_time": "23:05", "end_time": "01:25"}
         for answer in ({}, {"ends_next_day": None}, {"ends_next_day": True}):
             s = self.add(**night, **answer).json()["shift"]
-            self.assertEqual((s["date"], s["hours"], s["ends_next_day"]), ("2020-12-23", "2.33", True))
+            self.assertEqual((s["date"], s["hours"], s["ends_next_day"]), (TODAY.isoformat(), "2.33", True))
         for res in (self.add(**night, ends_next_day=False),
                     self.client.put("/api/shifts/1", json=SHIFT | night | {"ends_next_day": False})):
             self.assertEqual((res.status_code, res.json()["field"]), (400, "end_time"))
@@ -124,7 +122,7 @@ class ShiftsTest(WebCase):
 
     def test_preview_matches_what_saving_gives_and_saves_nothing(self):
         config_file(self.root).write_text('{"mpg": 27.5, "gas_price": 3.459}')
-        forms = ({}, {"miles": "42.7", "gross": "96.75", "end_time": "21:13"}, {"start_time": "23:05", "end_time": "01:25"},
+        forms = ({}, {"miles": "42.7", "gross": "96.75", "end_time": "21:13"}, {"start_time": "23:05", "end_time": "01:25", "tolls": "4.25"},
                  {"miles": "0"}, {"miles": "300", "gross": "5"}, {"date": "", "notes": ""})
         for form in forms:
             with self.subTest(form):
@@ -192,44 +190,31 @@ class WeekTest(WebCase):
         for day in ("2020-12-02", "2020-12-14", "2020-12-15", "2020-12-20", "2020-12-21", "2020-12-22"):
             self.add(date=day)
         w = self.week()  # Wednesday, 206 of 500: more than 2/7, less than 3/7
+        w["pace"] = {k: w["pace"][k] for k in ("state", "per_day", "days")}  # test_true_cost.py has the rest
         self.assertEqual(w["pace"], {"state": "on", "per_day": "74.00", "days": ["2020-12-24", "2020-12-25", "2020-12-26", "2020-12-27"]})
         self.assertEqual([s["date"][-2:] for s in w["recent"]], ["22", "21", "20", "15", "14"])
 
     def test_tax_left_all_time(self):
         def left():
-            return self.week()["tax_left_all_time"]
-        self.assertEqual(left(), "0.00")
-        self.add(date="2020-12-02"), self.add(date="2020-12-14")
-        self.assertEqual(left(), "40.00")
+            w = self.week()
+            return w["tax_left"], w["tax_overdue"]
+        self.assertEqual(left(), ("0.00", False))
         self.add()
-        self.tick()
-        self.assertEqual(left(), "40.00")  # this week is handled, older weeks aren't
-        self.run_cli("week", "--last", "--tax-moved")
-        self.assertEqual(left(), "20.00")
+        self.assertEqual(left(), ("20.00", False))  # all from this week
+        self.add(date="2020-12-02"), self.add(date="2020-12-14")
+        self.assertEqual(left(), ("60.00", True))
+        self.pay("15"), self.pay("25.00", date="2020-12-15")
+        self.assertEqual(left(), ("20.00", False))
         last = self.client.get("/api/charts").json()["tax"][-1]
         self.assertEqual((last["owed"], last["moved"]), ("60.00", "40.00"))
-        self.client.delete("/api/shifts/2")  # its week was marked moved, so that 20 now counts toward the rest
-        self.assertEqual(left(), "0.00")
+        self.pay("20")
+        self.assertEqual(left(), ("0.00", False))
+        self.client.delete("/api/shifts/2")
+        self.assertEqual(left(), ("-20.00", False))  # more was moved than is owed now
 
     def test_empty_week(self):
         w = self.week()
         self.assertEqual((w["combined"]["gross"], w["combined"]["per_hour"], w["best_and_worst"]), ("0.00", None, None))
-
-    def test_tax_moved_and_undo(self):
-        self.add()
-        self.assertIsNone(self.week()["tax_moved"])
-        self.assertEqual(self.tick().json()["tax_moved"], "20.00")
-        self.add(gross="53.00")
-        w = self.week()
-        self.assertEqual((w["combined"]["tax"], w["tax_moved"]), ("30.00", "20.00"))
-        self.assertEqual(self.tick().json()["tax_moved"], "30.00")
-        self.assertIsNone(self.tick(moved=False).json()["tax_moved"])
-
-    def test_a_stale_page_cannot_tick_the_box(self):
-        self.add()
-        self.assertEqual(self.tick(owed="15.00").status_code, 409)
-        self.assertEqual(self.tick(week_start="2020-12-14").status_code, 409)
-        self.assertIsNone(self.week()["tax_moved"])
 
 
 class ChartsTest(WebCase):
@@ -282,9 +267,7 @@ class ChartsTest(WebCase):
 
     def test_tax_adds_up_across_weeks(self):
         self.add(date="2020-12-09")
-        self.today = date(2020, 12, 9)
-        self.tick()
-        self.today = TODAY
+        self.pay("20", date="2020-12-09")
         self.add()
         self.assertEqual(self.charts()["tax"], [{"start": "2020-12-07", "owed": "20.00", "moved": "20.00"},
                                                 {"start": "2020-12-14", "owed": "20.00", "moved": "20.00"},
@@ -293,14 +276,14 @@ class ChartsTest(WebCase):
 
 class SharedDataTest(WebCase):
     """The CLI and the web UI are two views of the same data."""
-    ANSWERS = ["", "5pm", "9pm", "30", "103.00", "fake rain", "y"]
+    ANSWERS = ["", "5pm", "9pm", "30", "103.00", "", "fake rain", "y"]
 
     def test_added_on_the_web_seen_edited_and_deleted_in_the_cli(self):
         self.add()
         out = self.run_cli("list")
         self.assertIn("fake rain", out)
         self.assertIn("doordash, uber", out)
-        self.run_cli("edit", "1", answers=["", "", "", "", "53.00", "", "y"])
+        self.run_cli("edit", "1", answers=["", "", "", "", "53.00", "", "", "y"])
         s = self.shifts()[0]
         self.assertEqual((s["gross"], s["apps_used"]), ("53.00", ["doordash", "uber"]))
         self.run_cli("delete", "1", answers=["y"])
@@ -327,16 +310,17 @@ class SharedDataTest(WebCase):
         c, out = self.week()["combined"], self.run_cli("week")
         self.assertIn([str(c["count"]), "$" + c["gross"], "$" + c["gas"], "$" + c["net"], c["hours"], c["miles"],
                        "$" + c["per_hour"], "$" + c["per_mile"]], [line.split() for line in out.splitlines()])
-        self.assertIn(f"${c['tax']} owed", out)
+        self.assertIn(f"${c['tax']} owed for this week", out)
 
-    def test_tax_box_is_shared_both_ways(self):
+    def test_payments_are_shared_both_ways(self):
         self.add()
-        self.tick()
-        self.assertIn("[x] $20.00 moved", self.run_cli("week"))
-        self.run_cli("week", "--tax-not-moved")
-        self.assertIsNone(self.week()["tax_moved"])
-        self.run_cli("week", "--tax-moved")
-        self.assertEqual(self.week()["tax_moved"], "20.00")
+        self.pay("5", note="from the web")
+        self.assertIn("$15.00 still to move", self.run_cli("week"))
+        self.assertIn("from the web", self.run_cli("tax"))
+        self.run_cli("tax", "--moved")
+        self.assertEqual(self.week()["tax_left"], "0.00")
+        self.run_cli("tax", "--undo", "1")
+        self.assertEqual(self.week()["tax_left"], "5.00")
 
     def test_push_week_is_shared(self):
         self.assertTrue(self.client.put("/api/push-week", json={"on": True}).json()["push_week"])

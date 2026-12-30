@@ -16,7 +16,8 @@ from pathlib import Path
 
 from gigledger import config, db
 from gigledger.paths import config_file, data_dir
-from gigledger.shifts import Shift, total, week_bounds
+from gigledger.shifts import Shift, week_bounds
+from gigledger.tax import Payment, owed
 
 PORT = 8030  # beside the real one; macOS keeps 8021 for itself
 # (weekday, start, end, miles, gross, apps); Monday is 0. The last one runs past midnight.
@@ -46,7 +47,8 @@ def seed(root: Path, today: date) -> int:
                 db.add_shift(conn, Shift(day, start, end, Decimal(miles), Decimal(gross) + back, config.Config.mpg,
                                          config.Config.gas_price, apps, "demo"))
             if back > 1:
-                db.set_tax_moved(conn, week, total(db.shifts_between(conn, week, week + timedelta(days=6))).tax)
+                sunday = week + timedelta(days=6)
+                db.add_tax_payment(conn, Payment(sunday, owed(db.shifts_between(conn, week, sunday)), "demo"))
         return len(db.shifts_between(conn, date.min, date.max))
 
 

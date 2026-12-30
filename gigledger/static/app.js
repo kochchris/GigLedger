@@ -81,6 +81,13 @@ function hourlyTag(s) {
   return el("span", { className: `tag ${s.band ?? ""}`, textContent: s.band ? `${money(s.per_hour)}/hour · ${BANDS[s.band]}` : "n/a" });
 }
 
+// "True $18.20/hour": after the whole cost of the car, in the same bands.
+function trueFacts(s) {
+  const rate = el("dd", { className: s.true_band ?? "", textContent: s.true_band ? `${money(s.true_per_hour)} · ${BANDS[s.true_band]}` : "n/a" });
+  return el("dl", { className: "facts true" }, el("div", {}, el("dt", { textContent: "True net" }), el("dd", { textContent: money(s.true_net) })),
+    el("div", {}, el("dt", { textContent: "True $/hour" }), rate), el("div", {}, el("dt", { textContent: "Vehicle cost" }), el("dd", { textContent: money(s.vehicle_cost) })));
+}
+
 function emptyState(title, text, name = "shifts") {
   return el("section", { className: "card empty" }, icon(name), el("h2", { textContent: title }), el("p", { className: "muted", textContent: text }),
     el("a", { className: "button primary", href: "/add" }, icon("add"), "Add shift"));
@@ -112,6 +119,25 @@ function onSubmit(form, send) {
       button.disabled = false;
     }
   });
+}
+
+// Record money moved for tax. Starts at what's still to move; any part of it is fine.
+function paymentForm(left, today, done) {
+  const field = (name, label, props) => el("div", { className: "field" }, el("label", { htmlFor: name, textContent: label }),
+    el("input", { id: name, name, autocomplete: "off", ...props }), el("p", { className: "field-error", id: `${name}-error` }));
+  const button = el("button", { className: "primary wide", textContent: "Mark moved" });
+  const error = el("p", { className: "form-error wide" });
+  error.setAttribute("role", "alert");
+  const note = field("note", "Note (optional)", {});
+  note.classList.add("wide");
+  const form = el("form", { className: "fields payment", noValidate: true }, field("amount", "Moved $", { inputMode: "decimal", value: Number(left) > 0 ? left : "" }),
+    field("date", "Date", { type: "date", value: today, max: today }), note, error, button);
+  form.addEventListener("input", () => { form.dataset.typing = "true"; });
+  onSubmit(form, async (data) => {
+    await api("/api/tax-payments", { method: "POST", body: Object.fromEntries(data) });
+    await done();
+  });
+  return form;
 }
 
 // Load now, and again whenever the page comes back into view: phones keep tabs open for days.

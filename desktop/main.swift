@@ -17,6 +17,7 @@ final class App: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigationDele
     var web: WKWebView!
     var server: Process?   // only if this app started it
     var quitting = false
+    var saved: URL?        // the download in progress
 
     func applicationDidFinishLaunching(_: Notification) {
         buildMenu()
@@ -141,6 +142,7 @@ final class App: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigationDele
     /// station's, open in your browser.
     func webView(_: WKWebView, decidePolicyFor action: WKNavigationAction, decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
         let url = action.request.url
+        if action.shouldPerformDownload, url?.host == home.host, url?.port == home.port { return decisionHandler(.download) }
         if let url, url.scheme == "https", action.navigationType == .linkActivated {
             NSWorkspace.shared.open(url)
             return decisionHandler(.cancel)
@@ -190,6 +192,34 @@ final class App: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigationDele
                         item("Show GigLedger", #selector(showWindow), "0"),
                         item("Close", #selector(NSWindow.performClose(_:)), "w")])
         NSApp.mainMenu = bar
+    }
+}
+
+/// Exports go to Downloads, and are then shown in Finder.
+extension App: WKDownloadDelegate {
+    func webView(_: WKWebView, navigationAction _: WKNavigationAction, didBecome download: WKDownload) { download.delegate = self }
+
+    func download(_: WKDownload, decideDestinationUsing _: URLResponse, suggestedFilename name: String, completionHandler: @escaping (URL?) -> Void) {
+        let folder = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask)[0]
+        let base = (name as NSString).deletingPathExtension, ext = (name as NSString).pathExtension
+        var file = folder.appendingPathComponent(name), n = 2
+        while FileManager.default.fileExists(atPath: file.path) {  // never replace one
+            file = folder.appendingPathComponent("\(base) \(n).\(ext)")
+            n += 1
+        }
+        saved = file
+        completionHandler(file)
+    }
+
+    func downloadDidFinish(_: WKDownload) {
+        if let saved { NSWorkspace.shared.activateFileViewerSelecting([saved]) }
+    }
+
+    func download(_: WKDownload, didFailWithError error: Error, resumeData _: Data?) {
+        let alert = NSAlert()
+        alert.messageText = "The download didn't finish"
+        alert.informativeText = error.localizedDescription
+        alert.beginSheetModal(for: window)
     }
 }
 

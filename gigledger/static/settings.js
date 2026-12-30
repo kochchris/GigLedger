@@ -4,19 +4,39 @@ const push = document.getElementById("push");
 const gasForm = document.getElementById("gas-auto");
 const auto = document.getElementById("auto");
 const home = document.getElementById("home");
+const irs = document.getElementById("irs");
+const pushEnds = document.getElementById("push_week_ends");
+const backup = document.getElementById("backup");
 const pushError = document.getElementById("push-error");
 
 function showPush(s) {
   push.disabled = false;
   push.setAttribute("aria-checked", String(s.push_week));
+  pushEnds.value = s.push_week_ends;
+  pushEnds.min = s.today;
   document.getElementById("push-note").textContent = `${s.push_week ? "On" : "Off"}: target is ${money(s.push_week ? s.push_target : s.weekly_target)}`;
 }
 
 function show(s) {
   for (const name of ["weekly_target", "push_target", "mpg", "gas_price"]) form.elements[name].value = s[name];
+  form.vehicle_cost.value = s.vehicle_cost;
+  form.vehicle_cost.placeholder = `IRS rate, now ${s.irs_rate}¢`;
   showGas(s);
   showHome(s);
+  irs.irs_rate_2027.value = s.irs_rate_2027;
+  backup.backup_folder.value = s.backup.folder;
+  showBackup(s);
   showPush(s);
+}
+
+function showBackup(s) {
+  const b = s.backup;
+  document.getElementById("backup-last").textContent = b.last
+    ? `Last backup: ${new Date(b.last).toLocaleString("en-US", { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}`
+    : "No backup made here yet.";
+  const error = document.getElementById("backup-error");
+  error.hidden = !b.error;
+  error.textContent = b.error ? `The last nightly copy didn't work. ${b.error}` : "";
 }
 
 function showHome(s) {
@@ -48,16 +68,18 @@ function showGas(s) {
   document.getElementById("eia").replaceChildren(...parts);
 }
 
-push.onclick = async () => {
+async function setPush(on) {
   push.disabled = true;
   pushError.textContent = "";
   try {
-    showPush(await api("/api/push-week", { method: "PUT", body: { on: push.getAttribute("aria-checked") !== "true" } }));
+    showPush(await api("/api/push-week", { method: "PUT", body: { on, push_week_ends: pushEnds.value } }));
   } catch (err) {
     pushError.textContent = err.message;
     push.disabled = false;
   }
-};
+}
+push.onclick = () => setPush(push.getAttribute("aria-checked") !== "true");
+pushEnds.onchange = () => { if (push.getAttribute("aria-checked") === "true") setPush(true); };  // otherwise it's saved when you turn it on
 
 async function setAuto(on) {
   showGas(await api("/api/gas-auto", { method: "PUT", body: { on, eia_key: gasForm.eia_key.value, gas_region: gasForm.gas_region.value } }));
@@ -87,5 +109,26 @@ onSubmit(form, async (data) => {
   save.textContent = "Saved";
   setTimeout(() => { save.textContent = "Save settings"; }, 2000);
 });
+
+onSubmit(irs, async (data) => {
+  irs.irs_rate_2027.value = (await api("/api/irs-rate", { method: "PUT", body: Object.fromEntries(data) })).irs_rate_2027;
+  const button = irs.querySelector("button.primary");
+  button.textContent = "Saved";
+  setTimeout(() => { button.textContent = "Save rate"; }, 2000);
+});
+
+const exportYear = document.getElementById("export-year");
+exportYear.onchange = () => { document.getElementById("export").href = `/api/export.csv${exportYear.value ? `?year=${exportYear.value}` : ""}`; };
+api("/api/tax").then((t) => exportYear.append(...t.years.map((y) => el("option", { value: y, textContent: y })))).catch(() => {});
+onSubmit(backup, async (data) => {
+  const s = await api("/api/backup-folder", { method: "PUT", body: Object.fromEntries(data) });
+  backup.backup_folder.value = s.backup.folder;
+  showBackup(s);
+  const button = backup.querySelector("button.primary");
+  button.textContent = s.backup.folder ? "Saved, and backed up" : "Nightly copies off";
+  setTimeout(() => { button.textContent = "Save folder"; }, 2500);
+});
+// The download goes straight to a file, so ask again for the new time.
+document.getElementById("backup-now").onclick = () => setTimeout(() => api("/api/settings").then(showBackup).catch(() => {}), 1500);
 
 api("/api/settings").then(show).catch((err) => { form.querySelector(".form-error").textContent = err.message; });

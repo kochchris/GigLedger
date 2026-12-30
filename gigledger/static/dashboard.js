@@ -11,15 +11,19 @@ function ring(percent) {
   return node;
 }
 
-// "Behind pace: need $215/day Sat–Sun."
 function paceLine(p) {
   if (p.state === "hit") return el("p", { className: "pace good", textContent: "Target hit" });
+  const by = money(String(Math.abs(p.difference)));
   const name = (iso) => new Date(...iso.split("-").map((n, i) => n - (i === 1))).toLocaleDateString("en-US", { weekday: "short" });
   const [first, last] = [p.days[0], p.days.at(-1)];
   const amount = Number(p.per_day).toLocaleString("en-US");
   const need = p.days.length > 1 ? `$${amount}/day ${name(first)}–${name(last)}` : `$${amount} ${name(first)}`;
   const [label, color] = { behind: ["Behind pace", "ok"], on: ["On pace", "good"], ahead: ["Ahead of pace", "good"] }[p.state];
-  return el("p", { className: "pace" }, el("strong", { className: color, textContent: label }), ` — need ${need}.`);
+  const standing = { behind: `${by} short of the ${money(p.expected)} expected by tonight`, on: Number(p.difference) ? `${by} more today keeps you there` : "right on today's share",
+    ahead: `${by} over the ${money(p.expected)} expected by tonight` }[p.state];
+  const hours = p.hours === null ? "" : `, about ${p.hours} h at your 4-week average of ${money(p.recent_per_hour)}/hour`;
+  return el("div", { className: "pace" }, el("p", {}, el("strong", { className: color, textContent: label }), `: ${standing}.`),
+    el("p", { className: "muted small", textContent: `Need ${need}${hours}.` }));
 }
 
 function heroCard(w) {
@@ -29,7 +33,7 @@ function heroCard(w) {
       el("p", { className: "big", textContent: money(w.combined.gross) }),
       left > 0 ? el("p", { textContent: `${money(w.target_left)} to go of ${money(w.target)}` })
         : el("p", { textContent: `Target: ${money(w.target)}` })), paceLine(w.pace));
-  if (w.push_week) card.querySelector(".figure").append(el("p", { className: "tags" }, el("span", { className: "tag", textContent: "Push week" })));
+  if (w.push_week) card.querySelector(".figure").append(el("p", { className: "tags" }, el("span", { className: "tag", textContent: w.push_week_ends ? `Push week ends ${day(w.push_week_ends)}` : "Push week" })));
   return card;
 }
 
@@ -46,35 +50,18 @@ function gasLabel(auto) {
   return `Gas (est.) · ${auto.whole_week ? "" : "New shifts: "}EIA avg ${money(auto.price)}`;
 }
 
+// Two numbers: this week's share, and everything not moved yet. The second is
+// red once some of it is from an earlier week, amber until it's 0.
 function taxCard(w) {
-  const owed = Number(w.combined.tax);
-  const moved = w.tax_moved === null ? null : Number(w.tax_moved);
-  const diff = Math.round((owed - (moved ?? 0)) * 100) / 100;
-  const error = el("p", { className: "form-error" });
-  error.setAttribute("role", "alert");
-  const actions = el("div", { className: "actions" });
-  const button = (text, className, isMoved) => {
-    const b = el("button", { type: "button", textContent: text, className });
-    b.onclick = async () => {
-      b.disabled = true;
-      try {
-        render(await api("/api/tax-moved", { method: "PUT", body: { week_start: w.start, moved: isMoved, owed: w.combined.tax } }));
-      } catch (err) {
-        await load();
-        content.querySelector(".form-error")?.replaceChildren(err.message);
-      }
-    };
-    actions.append(b);
-  };
-  if (diff > 0) button(`Mark ${money(diff)} moved`, "primary", true);
-  if (moved !== null) button("Undo", "", false);
-  const allTime = Number(w.tax_left_all_time) > 0
-    ? [el("p", { className: "nag", textContent: `Tax still to move (all time): ${money(w.tax_left_all_time)}` })] : [];
-  return el("section", { className: "card" },
-    el("div", { className: "between" }, el("h2", { textContent: "Tax set-aside" }), icon("tax")),
-    facts(["Owed", money(w.combined.tax)], ["Moved", moved === null ? "Not yet" : money(w.tax_moved)],
-      diff < 0 ? ["Extra moved", money(-diff)] : ["Still to move", money(diff)]),
-    ...allTime, actions, error, el("p", { className: "muted small notes", textContent: "20% of gross after estimated gas" }));
+  const left = Number(w.tax_left);
+  const figure = (name, value, color) => el("div", {}, el("p", { className: "muted small", textContent: name }), el("p", { className: `amount ${color}`, textContent: value }));
+  const parts = [el("div", { className: "between" }, el("h2", { textContent: "Tax set-aside" }), icon("tax")),
+    el("div", { className: "pair" }, figure("This week", money(w.combined.tax), ""),
+      figure("Still to move, all time", money(String(Math.max(left, 0))), left <= 0 ? "good" : w.tax_overdue ? "low" : "ok"))];
+  if (left > 0) parts.push(el("p", { className: "small notes muted", textContent: w.tax_overdue ? "Some of this is from earlier weeks." : "All of this is from this week." }), paymentForm(w.tax_left, w.today, load));
+  else parts.push(el("p", { className: "small notes good", textContent: left < 0 ? `All moved, plus ${money(String(-left))} extra` : "All moved" }));
+  parts.push(el("p", { className: "muted small notes" }, "20% of gross after estimated gas: a rule of thumb, not tax advice. ", el("a", { href: "/tax", textContent: "Quarter, year and payments" })));
+  return el("section", { className: "card" }, ...parts);
 }
 
 function shiftLine(title, s) {
@@ -96,8 +83,10 @@ function render(w) {
   const rows = [el("div", { className: "grid top" }, heroCard(w), taxCard(w))];
   if (c.count) {
     rows.push(el("div", { className: "stat-row" },
-      stat("rate", "$/hour", money(c.per_hour), c.band), stat("net", "Net after gas", money(c.net)), stat("hours", "Hours", c.hours),
-      stat("miles", "Miles", c.miles), stat("rate", "$/mile", money(c.per_mile)), stat("gas", gasLabel(w.gas_auto), money(c.gas))));
+      stat("rate", "$/hour", money(c.per_hour), c.band), stat("rate", "True $/hour", money(c.true_per_hour), c.true_band),
+      stat("net", "Net after gas (cash)", money(c.net)), stat("net", "Net after vehicle cost (true)", money(c.true_net)), stat("hours", "Hours", c.hours),
+      stat("miles", "Miles", c.miles), stat("rate", "$/mile", money(c.per_mile)), stat("gas", gasLabel(w.gas_auto), money(c.gas))),
+      el("p", { className: "muted small", textContent: `Cash takes off estimated gas only. True takes off the whole cost of the car, gas included: ${w.vehicle_rate}¢ a mile${w.vehicle_rate_is_irs ? ", the IRS rate" : ""}. The tax set-aside uses cash.` }));
   } else {
     rows.push(emptyState("No shifts yet this week", "Add your first to see your $/hour, gas and tax."));
   }
@@ -116,4 +105,5 @@ async function load() {
     content.replaceChildren(el("p", { className: "form-error", textContent: err.message }));
   }
 }
-keepFresh(load);
+// Coming back from your bank app mustn't clear a half-typed payment.
+keepFresh(() => { if (!content.querySelector("[data-typing]")) load(); });

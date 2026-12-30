@@ -25,6 +25,28 @@ function checkOvernight() {
 }
 for (const input of [form.start_time, form.end_time, nextDay]) input.addEventListener("input", checkOvernight);
 
+// With both odometer readings, offer the miles between them. Filled in for you if
+// Miles is empty, but never over something you typed.
+const odometer = document.getElementById("odometer");
+const useMiles = document.getElementById("use-miles");
+let suggested = "";
+function suggestMiles() {
+  const [a, b] = [form.odometer_start.value, form.odometer_end.value].map((t) => (t.trim() ? Number(t.replaceAll(",", "")) : NaN));
+  const miles = b >= a ? String(Math.round((b - a) * 100) / 100) : "";
+  if (miles && (!form.miles.value.trim() || form.miles.value === suggested)) form.miles.value = miles;
+  suggested = miles;
+  showSuggestion();
+}
+function showSuggestion() {
+  useMiles.hidden = !suggested || form.miles.value === suggested;
+  useMiles.textContent = `Use ${suggested} miles`;
+}
+useMiles.onclick = () => { form.miles.value = suggested; showSuggestion(); updatePreview(); };
+for (const input of [form.odometer_start, form.odometer_end]) input.addEventListener("input", suggestMiles);
+form.miles.addEventListener("input", showSuggestion);
+
+const warningList = (warnings) => (warnings.length ? [el("div", { className: "nag" }, ...warnings.map((text) => el("p", { textContent: text })))] : []);
+
 async function setDefaults() {
   try {
     const { today, apps } = await api("/api/form");
@@ -57,10 +79,10 @@ function updatePreview() {
   if (!["start_time", "end_time", "miles", "gross"].every((name) => form.elements[name].value.trim())) { preview.hidden = true; return; }
   previewTimer = setTimeout(async () => {
     try {
-      const { shift: s } = await api(`/api/preview${editing === null ? "" : `?shift_id=${encodeURIComponent(editing)}`}`, { method: "POST", body: formBody() });
+      const { shift: s, warnings } = await api(`/api/preview${editing === null ? "" : `?shift_id=${encodeURIComponent(editing)}`}`, { method: "POST", body: formBody() });
       if (request !== previewRequest) return;
       preview.replaceChildren(el("div", { className: "between" }, el("h2", { textContent: "Preview" }), hourlyTag(s)),
-        facts(["$/mile", money(s.per_mile)], ["Gas (est.)", money(s.gas)], ["Tax set-aside", money(s.tax)]));
+        facts(["$/mile", money(s.per_mile)], ["Gas (est.)", money(s.gas)], ["Tax set-aside", money(s.tax)]), trueFacts(s), ...warningList(warnings));
       preview.hidden = false;
     } catch {
       if (request === previewRequest) preview.hidden = true;  // not valid yet; saving says why
@@ -71,28 +93,36 @@ form.addEventListener("input", updatePreview);
 
 async function fill() {
   form.querySelector("button.primary").disabled = true;  // stays so if the shift can't be loaded
-  const { shift } = await api(path);
+  const { shift, odometer: readings } = await api(path);
   for (const name of ["date", "start_time", "end_time", "miles", "gross", "notes"]) form.elements[name].value = shift[name];
+  form.tolls.value = Number(shift.tolls) ? shift.tolls : "";
   for (const box of form.querySelectorAll("[name=apps_used]")) box.checked = shift.apps_used.includes(box.value);
+  [form.odometer_start.value, form.odometer_end.value] = readings.map((r) => r ?? "");
+  odometer.open = readings.some(Boolean);
   checkOvernight();
   updatePreview();
   form.querySelector("button.primary").disabled = false;
 }
 
-function result(s) {
+function result(s, warnings) {
   return el("section", { className: "card" },
     el("div", { className: "between" }, el("h2", { className: "good", textContent: "Saved" }), hourlyTag(s)),
     el("p", { className: "muted small", textContent: when(s) }),
     facts(["Gross", money(s.gross)], ["$/mile", money(s.per_mile)], ["Tax set-aside", money(s.tax)],
-      ["Gas (est.)", money(s.gas)], ["Net", money(s.net)], ["Hours", s.hours]),
+      ["Gas (est.)", money(s.gas)], ["Net after gas", money(s.net)], ["Hours", s.hours], ...(Number(s.tolls) ? [["Tolls, parking", money(s.tolls)]] : [])), trueFacts(s),
+    ...warningList(warnings),
     el("p", { className: "muted small notes", textContent: `Gas: ${s.miles} mi × ($${s.gas_price} ÷ ${s.mpg} mpg)` }));
 }
 
 onSubmit(form, async () => {
-  const { shift } = await api(path, { method: editing === null ? "POST" : "PUT", body: formBody() });
+  const { shift, warnings } = await api(path, { method: editing === null ? "POST" : "PUT", body: formBody() }).catch((err) => {
+    if (err.field?.startsWith("odometer")) odometer.open = true;  // or the message would be hidden
+    throw err;
+  });
   if (editing !== null) { location.href = "/shifts?week=all"; return; }
-  saved.replaceChildren(result(shift));
+  saved.replaceChildren(result(shift, warnings));
   form.reset();
+  suggestMiles();
   checkOvernight();
   updatePreview();
   form.date.value = defaultDate;

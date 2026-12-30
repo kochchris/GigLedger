@@ -24,11 +24,14 @@ PHONE_CHANGES = [(method, re.compile(path)) for method, path in (
     ("POST", r"/api/preview"),  # saves nothing
     ("PUT", r"/api/shifts/\d+"),
     ("DELETE", r"/api/shifts/\d+"),
-    ("PUT", r"/api/tax-moved"),
+    ("POST", r"/api/tax-payments"),
+    ("DELETE", r"/api/tax-payments/\d+"),
+    ("PUT", r"/api/irs-rate"),
     ("PUT", r"/api/settings"),
     ("PUT", r"/api/push-week"),
     ("PUT", r"/api/gas-auto"),
     ("PUT", r"/api/home"),
+    ("PUT", r"/api/backup-folder"),
     ("POST", r"/api/station-prices"),
 )]
 

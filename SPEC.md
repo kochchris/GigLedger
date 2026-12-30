@@ -16,6 +16,7 @@ Answer three questions after every shift and every week:
 - gross earnings (base + tips + promos, one number from the app summary)
 - apps used (optional tag: doordash / grubhub / uber, no math attached)
 - MPG and gas price: copied from settings when logged; the gas price is EIA's weekly average when auto is on
+- tolls and parking (optional; only used for estimated taxable income)
 - notes (optional, e.g. "rain")
 
 ## Derived per shift
@@ -29,7 +30,7 @@ Answer three questions after every shift and every week:
 - a shift belongs to the week of the day it started; weeks run Monday to Sunday
 - total gross / net / hours / miles
 - progress and pace against a weekly target you set, with a second, higher target for push weeks
-- tax set-aside owed this week vs moved (manual checkbox)
+- tax set-aside for this week, and still to move over all time (dated payments)
 - best/worst shift by $/hour
 
 ## Out of scope

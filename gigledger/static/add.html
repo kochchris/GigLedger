@@ -34,6 +34,22 @@
         <input id="ends_next_day" type="checkbox">
         <span>Ends next day <span id="next-day-note" class="muted"></span></span>
       </label>
+      <details id="odometer" class="wide">
+        <summary>Odometer (optional)</summary>
+        <div class="fields">
+          <div class="field">
+            <label for="odometer_start">Start</label>
+            <input id="odometer_start" name="odometer_start" inputmode="decimal" autocomplete="off">
+            <p class="field-error" id="odometer_start-error"></p>
+          </div>
+          <div class="field">
+            <label for="odometer_end">End</label>
+            <input id="odometer_end" name="odometer_end" inputmode="decimal" autocomplete="off">
+            <p class="field-error" id="odometer_end-error"></p>
+          </div>
+          <button id="use-miles" type="button" class="wide" hidden></button>
+        </div>
+      </details>
       <div class="field">
         <label for="miles">Miles</label>
         <input id="miles" name="miles" inputmode="decimal" autocomplete="off">
@@ -43,6 +59,11 @@
         <label for="gross">Gross earnings $</label>
         <input id="gross" name="gross" inputmode="decimal" autocomplete="off">
         <p class="field-error" id="gross-error"></p>
+      </div>
+      <div class="field wide">
+        <label for="tolls">Tolls and parking $ <span class="muted">(optional)</span></label>
+        <input id="tolls" name="tolls" inputmode="decimal" autocomplete="off">
+        <p class="field-error" id="tolls-error"></p>
       </div>
       <fieldset class="wide">
         <legend>Apps used <span class="muted">(optional)</span></legend>

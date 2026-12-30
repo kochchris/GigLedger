@@ -206,7 +206,7 @@ class AutoPriceTest(GasCase):
         self.answer = AssertionError("adding a shift must not fetch")
         self.assertEqual(self.add().status_code, 201)
         self.assertEqual(self.client.post("/api/preview", json=SHIFT).status_code, 200)
-        self.run_cli("add", answers=["", "5pm", "9pm", "30", "103.00", "", "y"])
+        self.run_cli("add", answers=["", "5pm", "9pm", "30", "103.00", "", "", "y"])
         self.assertEqual([s["gas_price"] for s in self.shifts()], ["3.183", "3.183"])
         self.assertEqual(len(self.requests), 1)
 
@@ -242,7 +242,7 @@ class LockingTest(GasCase):
         changed = SHIFT | {"gross": "53.00"}
         self.assertEqual(self.client.post("/api/preview?shift_id=1", json=changed).json()["shift"]["gas_price"], "3.00")
         self.assertEqual(self.client.put("/api/shifts/1", json=changed).json()["shift"]["gas_price"], "3.00")
-        self.run_cli("edit", "1", answers=["", "", "", "", "60", "", "y"])
+        self.run_cli("edit", "1", answers=["", "", "", "", "60", "", "", "y"])
         self.assertEqual((self.shifts()[0]["gross"], self.shifts()[0]["gas_price"]), ("60.00", "3.00"))
 
     def test_the_manual_price_is_never_overwritten(self):
@@ -383,7 +383,7 @@ class StationsTest(GasCase):
             self.assertEqual(conn.execute("SELECT name, date, price FROM station_prices").fetchall(),
                              [("Testgas", "2020-12-23", 3.259), ("Testgas", "2020-12-25", 3.199)])
             # Unchanged, so the version before this feature can still open it.
-            self.assertEqual((conn.execute("PRAGMA user_version").fetchone()[0], db.VERSION), (3, 3))
+            self.assertEqual((conn.execute("PRAGMA user_version").fetchone()[0], db.VERSION), (4, 4))
         self.assertEqual(self.new_price(), "3.00")  # never used for shifts
 
     def test_bad_prices_and_stations(self):

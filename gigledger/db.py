@@ -2,14 +2,15 @@
 in force at the time; derived values never are."""
 import os
 import sqlite3
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
 
 from gigledger.config import Config
 from gigledger.shifts import Shift
+from gigledger.tax import Payment
 
-VERSION = 3  # PRAGMA user_version. v1 databases have 0; 3 allows overnight shifts
+VERSION = 4  # PRAGMA user_version. v1 databases have 0; 3 allows overnight shifts; 4 has tolls and dated tax payments
 
 SHIFTS = """
 CREATE TABLE {name} (
@@ -22,13 +23,16 @@ CREATE TABLE {name} (
     mpg        REAL NOT NULL CHECK (mpg > 0),
     gas_price  REAL NOT NULL CHECK (gas_price >= 0),
     apps_used  TEXT NOT NULL DEFAULT '',  -- comma-separated tag, never used in math
-    notes      TEXT NOT NULL DEFAULT ''
+    notes      TEXT NOT NULL DEFAULT '',
+    tolls      REAL DEFAULT 0 CHECK (tolls >= 0)  -- and parking; empty means none
 )"""
-# The weekly "tax moved" checkbox: how much had been moved when it was ticked.
-TAX_MOVED = """
-CREATE TABLE IF NOT EXISTS tax_moved (
-    week_start TEXT PRIMARY KEY,
-    amount     REAL NOT NULL CHECK (amount >= 0)
+# Money moved to savings for tax. Before v4 this was one checkbox a week, in tax_moved.
+TAX_PAYMENTS = """
+CREATE TABLE IF NOT EXISTS tax_payments (
+    id     INTEGER PRIMARY KEY AUTOINCREMENT,
+    date   TEXT NOT NULL,
+    amount REAL NOT NULL CHECK (amount > 0),
+    note   TEXT NOT NULL DEFAULT ''
 )"""
 
 
@@ -41,6 +45,16 @@ CREATE TABLE IF NOT EXISTS station_prices (
     name    TEXT NOT NULL,  -- as it was then, in case it leaves the map
     date    TEXT NOT NULL,
     price   REAL NOT NULL CHECK (price > 0)
+)"""
+
+
+# Odometer readings, for shifts that have them. Like station_prices, this is made the
+# first time it's needed, so older code can still open the database.
+ODOMETER = """
+CREATE TABLE IF NOT EXISTS odometer (
+    shift_id INTEGER PRIMARY KEY,
+    start    REAL CHECK (start >= 0),
+    end      REAL CHECK (end >= start)
 )"""
 
 
@@ -62,8 +76,8 @@ def _version(conn: sqlite3.Connection) -> int:
     return conn.execute("PRAGMA user_version").fetchone()[0]
 
 
-def _has_shifts(conn: sqlite3.Connection) -> bool:
-    return conn.execute("SELECT 1 FROM sqlite_master WHERE name = 'shifts'").fetchone() is not None
+def _has(conn: sqlite3.Connection, table: str) -> bool:
+    return conn.execute("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?", (table,)).fetchone() is not None
 
 
 def _set_up(conn: sqlite3.Connection, path: Path | str) -> None:
@@ -71,17 +85,19 @@ def _set_up(conn: sqlite3.Connection, path: Path | str) -> None:
     happens in one transaction: either everything changes or nothing does."""
     if _version(conn) > VERSION:
         raise sqlite3.DatabaseError(f"{path} was made by a newer GigLedger")
-    if _has_shifts(conn) and path != ":memory:":
+    if _has(conn, "shifts") and path != ":memory:":
         backup(conn, Path(path))
     with conn:
         conn.execute("BEGIN IMMEDIATE")
         if _version(conn) == VERSION:
             return  # another process got here first
-        if _has_shifts(conn):
+        if _has(conn, "shifts"):
             _migrate(conn)
         else:
             conn.execute(SHIFTS.format(name="shifts"))
-        conn.execute(TAX_MOVED)
+        conn.execute(TAX_PAYMENTS)
+        if _has(conn, "tax_moved"):
+            _ticks_to_payments(conn)
         conn.execute(f"PRAGMA user_version = {VERSION}")
 
 
@@ -93,7 +109,8 @@ def _migrate(conn: sqlite3.Connection) -> None:
     if _version(conn) == 0:
         _copy_v1(conn)
     else:
-        columns = ", ".join(("id", *COLUMNS))
+        old = {r["name"] for r in conn.execute("PRAGMA table_info(shifts)")}
+        columns = ", ".join(("id", *(c for c in COLUMNS if c in old)))
         conn.execute(f"INSERT INTO shifts_new ({columns}) SELECT {columns} FROM shifts")
     if conn.execute("SELECT count(*) FROM shifts_new").fetchone()[0] != before:
         raise sqlite3.DatabaseError("the upgrade would have lost shifts, so nothing was changed")
@@ -115,6 +132,18 @@ def _copy_v1(conn: sqlite3.Connection) -> None:
         FROM shifts""", (float(Config.mpg), float(Config.gas_price)))
 
 
+def _ticks_to_payments(conn: sqlite3.Connection) -> None:
+    """Each ticked week becomes a payment of the same amount. The day it was ticked
+    was never saved, so it's dated the end of that week, or today if that's sooner."""
+    ticks = [(date.fromisoformat(r["week_start"]), r["amount"])
+             for r in conn.execute("SELECT * FROM tax_moved WHERE amount > 0 ORDER BY week_start")]
+    conn.executemany("INSERT INTO tax_payments (date, amount, note) VALUES (?, ?, ?)", [
+        (min(monday + timedelta(days=6), date.today()).isoformat(), amount, f"Week of {monday}") for monday, amount in ticks])
+    if [r["amount"] for r in conn.execute("SELECT amount FROM tax_payments ORDER BY id")] != [amount for _, amount in ticks]:
+        raise sqlite3.DatabaseError("the upgrade would have changed tax records, so nothing was changed")
+    conn.execute("DROP TABLE tax_moved")
+
+
 def backup(conn: sqlite3.Connection, path: Path) -> Path:
     """An owner-only copy in the backups folder beside the database. Safe while it's in use."""
     folder = path.parent / "backups"
@@ -129,12 +158,12 @@ def backup(conn: sqlite3.Connection, path: Path) -> Path:
     return dest
 
 
-COLUMNS = ("date", "start_time", "end_time", "miles", "gross", "mpg", "gas_price", "apps_used", "notes")
+COLUMNS = ("date", "start_time", "end_time", "miles", "gross", "mpg", "gas_price", "apps_used", "notes", "tolls")
 
 
 def _values(s: Shift) -> tuple:
     return (s.date.isoformat(), s.start_time, s.end_time, float(s.miles), float(s.gross), float(s.mpg),
-            float(s.gas_price), ",".join(s.apps_used), s.notes)
+            float(s.gas_price), ",".join(s.apps_used), s.notes, float(s.tolls))
 
 
 def add_shift(conn: sqlite3.Connection, s: Shift) -> int:
@@ -151,7 +180,7 @@ def update_shift(conn: sqlite3.Connection, s: Shift) -> bool:
 
 
 def _shift(row: sqlite3.Row) -> Shift:
-    numbers = {k: Decimal(str(row[k])) for k in ("miles", "gross", "mpg", "gas_price")}
+    numbers = {k: Decimal(str(row[k] or 0)) for k in ("miles", "gross", "mpg", "gas_price", "tolls")}
     return Shift(
         id=row["id"], date=date.fromisoformat(row["date"]), start_time=row["start_time"], end_time=row["end_time"],
         apps_used=tuple(filter(None, row["apps_used"].split(","))), notes=row["notes"], **numbers,
@@ -166,6 +195,33 @@ def get_shift(conn: sqlite3.Connection, shift_id: int) -> Shift | None:
 def delete_shift(conn: sqlite3.Connection, shift_id: int) -> None:
     with conn:
         conn.execute("DELETE FROM shifts WHERE id = ?", (shift_id,))
+        if _has_odometer(conn):
+            conn.execute("DELETE FROM odometer WHERE shift_id = ?", (shift_id,))
+
+
+def nearby_shifts(conn: sqlite3.Connection, day: date) -> list[Shift]:
+    """Any shift that could overlap one starting that day."""
+    return shifts_between(conn, day - timedelta(days=1), day + timedelta(days=1))
+
+
+def _has_odometer(conn: sqlite3.Connection) -> bool:
+    return conn.execute("SELECT 1 FROM sqlite_master WHERE name = 'odometer'").fetchone() is not None
+
+
+def odometer(conn: sqlite3.Connection, shift_id: int) -> tuple[Decimal | None, Decimal | None]:
+    row = conn.execute("SELECT start, end FROM odometer WHERE shift_id = ?", (shift_id,)).fetchone() if _has_odometer(conn) else None
+    return tuple(None if v is None else Decimal(str(v)) for v in row) if row else (None, None)
+
+
+def set_odometer(conn: sqlite3.Connection, shift_id: int, start: Decimal | None, end: Decimal | None) -> None:
+    """Both None removes the readings."""
+    if start is None and end is None and not _has_odometer(conn):
+        return
+    with conn:
+        conn.execute(ODOMETER)
+        conn.execute("DELETE FROM odometer WHERE shift_id = ?", (shift_id,))
+        if start is not None or end is not None:
+            conn.execute("INSERT INTO odometer VALUES (?, ?, ?)", (shift_id, *(None if v is None else float(v) for v in (start, end))))
 
 
 def recent_shifts(conn: sqlite3.Connection, limit: int) -> list[Shift]:
@@ -181,24 +237,21 @@ def shifts_between(conn: sqlite3.Connection, first: date, last: date) -> list[Sh
         (first.isoformat(), last.isoformat()))]
 
 
-def tax_moved(conn: sqlite3.Connection, week_start: date) -> Decimal | None:
-    row = conn.execute("SELECT amount FROM tax_moved WHERE week_start = ?",
-                       (week_start.isoformat(),)).fetchone()
-    return Decimal(str(row["amount"])) if row else None
+def tax_payments(conn: sqlite3.Connection) -> list[Payment]:
+    """Oldest first."""
+    return [Payment(date.fromisoformat(r["date"]), Decimal(str(r["amount"])), r["note"], r["id"])
+            for r in conn.execute("SELECT * FROM tax_payments ORDER BY date, id")]
 
 
-def all_tax_moved(conn: sqlite3.Connection) -> dict[date, Decimal]:
-    return {date.fromisoformat(r["week_start"]): Decimal(str(r["amount"])) for r in conn.execute("SELECT * FROM tax_moved")}
-
-
-def set_tax_moved(conn: sqlite3.Connection, week_start: date, amount: Decimal | None) -> None:
-    """Tick the week's checkbox with the amount moved; None unticks it."""
+def add_tax_payment(conn: sqlite3.Connection, p: Payment) -> int:
     with conn:
-        if amount is None:
-            conn.execute("DELETE FROM tax_moved WHERE week_start = ?", (week_start.isoformat(),))
-        else:
-            conn.execute("INSERT OR REPLACE INTO tax_moved VALUES (?, ?)",
-                         (week_start.isoformat(), float(amount)))
+        return conn.execute("INSERT INTO tax_payments (date, amount, note) VALUES (?, ?, ?)",
+                            (p.date.isoformat(), float(p.amount), p.note)).lastrowid
+
+
+def delete_tax_payment(conn: sqlite3.Connection, payment_id: int) -> bool:
+    with conn:
+        return conn.execute("DELETE FROM tax_payments WHERE id = ?", (payment_id,)).rowcount == 1
 
 
 def log_station_price(conn: sqlite3.Connection, station: str, name: str, day: date, price: Decimal) -> None:

@@ -1,7 +1,8 @@
 """User settings, kept in config.json in the data folder (see paths.py)."""
 import json
 import re
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
+from datetime import date
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
 
@@ -16,18 +17,24 @@ class ConfigError(Exception):
 class Config:
     weekly_target: Decimal = Decimal("500")
     push_target: Decimal = Decimal("750")
-    push_week: bool = False  # stays on until switched off
+    push_week: bool = False  # stays on until switched off, or the day below is over
+    push_week_ends: date | None = None  # the last day of it
     mpg: Decimal = Decimal("30")
     gas_price: Decimal = Decimal("3.00")  # per gallon; the fallback when gas_auto is on
     gas_auto: bool = False  # use EIA's weekly average (fuel.py)
     gas_region: str = ""  # one of REGIONS; none until you choose
+    vehicle_cost: Decimal | None = None  # cents a mile, gas included; none means the IRS rate (rates.py)
+    backup_folder: str = ""  # nightly backups go here; blank is off (backup.py)
     eia_key: str = field(default="", repr=False)
+    irs_rate_2027: Decimal | None = None  # cents a mile, once the IRS announces it (rates.py)
     home_lat: Decimal | None = field(default=None, repr=False)  # none until you set it
     home_lng: Decimal | None = field(default=None, repr=False)
 
-    @property
-    def target(self) -> Decimal:
-        return self.push_target if self.push_week else self.weekly_target
+    def push_on(self, today: date) -> bool:
+        return self.push_week and (self.push_week_ends is None or today <= self.push_week_ends)
+
+    def target_on(self, today: date) -> Decimal:
+        return self.push_target if self.push_on(today) else self.weekly_target
 
     @property
     def home(self) -> tuple[Decimal, Decimal] | None:
@@ -65,6 +72,15 @@ def load(path: Path) -> Config:
         value = getattr(config, key)
         if value is not None and (not isinstance(value, Decimal) or not -limit <= value <= limit):
             raise ConfigError(f"{path}: {key} must be a number from -{limit} to {limit}")
+    if config.irs_rate_2027 is not None and not (isinstance(config.irs_rate_2027, Decimal) and 10 <= config.irs_rate_2027 < 200):
+        raise ConfigError(f"{path}: irs_rate_2027 must be in cents a mile, like 76")
+    if config.vehicle_cost is not None and not (isinstance(config.vehicle_cost, Decimal) and 0 <= config.vehicle_cost < 1000):
+        raise ConfigError(f"{path}: vehicle_cost must be in cents a mile, like 76")
+    if config.push_week_ends is not None:
+        try:
+            config = replace(config, push_week_ends=date.fromisoformat(config.push_week_ends))
+        except (TypeError, ValueError):
+            raise ConfigError(f"{path}: push_week_ends must be a date like 2026-01-31") from None
     for key in SWITCHES:
         if not isinstance(getattr(config, key), bool):
             raise ConfigError(f"{path}: {key} must be true or false")
@@ -72,6 +88,8 @@ def load(path: Path) -> Config:
         raise ConfigError(f"{path}: eia_key must be text in quotes")
     if config.gas_region not in ("", *REGIONS):
         raise ConfigError(f"{path}: gas_region must be one of {', '.join(REGIONS)}")
+    if not isinstance(config.backup_folder, str):
+        raise ConfigError(f"{path}: backup_folder must be text in quotes")
     return config
 
 
@@ -101,6 +119,44 @@ def parse_region(text: str) -> str:
     return text
 
 
+def parse_irs_rate(text: str) -> Decimal | None:
+    """Cents a mile; blank means it isn't known yet."""
+    if not text.strip():
+        return None
+    try:
+        value = Decimal(text.strip().removesuffix("¢"))
+    except InvalidOperation:
+        raise ValueError("Enter cents a mile, e.g. 76.") from None
+    if not value.is_finite() or not 10 <= value < 200:
+        raise ValueError("Enter cents, not dollars: 76, not 0.76.")
+    if value != value.quantize(Decimal("0.1")):
+        raise ValueError("Use at most 1 decimal place.")
+    return value
+
+
+def parse_vehicle_cost(text: str) -> Decimal | None:
+    """Cents a mile; blank means the IRS rate."""
+    if not text.strip():
+        return None
+    value = parse_setting(text.strip().removesuffix("¢"))
+    if value >= 1000 or 0 < value < 1:
+        raise ValueError("Enter cents, not dollars: 76, not 0.76.")
+    return value
+
+
+def parse_push_end(text: str, today: date) -> date | None:
+    """Blank means it stays on until switched off."""
+    if not text.strip():
+        return None
+    try:
+        day = date.fromisoformat(text.strip())
+    except ValueError:
+        raise ValueError("Use a date like 2026-01-31.") from None
+    if day < today:
+        raise ValueError("That date is in the past.")
+    return day
+
+
 def parse_place(text: str, limit: int) -> Decimal:
     """A latitude or longitude, to about 10 meters."""
     try:
@@ -119,6 +175,17 @@ def save(path: Path, config: Config) -> None:
     for key in RETIRED:
         raw.pop(key, None)
     raw["eia_key"], raw["gas_region"] = config.eia_key, config.gas_region
+    raw.pop("irs_rate_2027", None)
+    if config.irs_rate_2027 is not None:
+        raw["irs_rate_2027"] = float(config.irs_rate_2027)
+    for key, value in (("vehicle_cost", None if config.vehicle_cost is None else float(config.vehicle_cost)),
+                       ("push_week_ends", config.push_week_ends and config.push_week_ends.isoformat())):
+        raw.pop(key, None)
+        if value is not None:
+            raw[key] = value
+    raw.pop("backup_folder", None)
+    if config.backup_folder:
+        raw["backup_folder"] = config.backup_folder
     for key in SWITCHES:
         raw[key] = getattr(config, key)
     for key in (*NUMBERS, *PLACE):
