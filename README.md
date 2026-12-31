@@ -17,6 +17,7 @@ All shifts and amounts in the screenshots are made up.
 ## Features
 
 - **Real hourly and per-mile pay**, so you can see which days and times are worth driving.
+- **When it pays.** A heatmap of average $/hour by weekday and hour over the last 60 days.
 - **True cost.** Net and $/hour after the whole cost of the car, beside the cash figures.
 - **Weekly targets and pace.** Set a normal target and a higher one for push weeks, and see how
   many hours are left to reach it.
@@ -80,6 +81,11 @@ for the shift's date, or your own in Settings. Changing it changes past true fig
 The tax set-aside always uses cash.
 
 A push week can have a last day. The target goes back to normal the day after.
+Changing the switch or the date does nothing until you press Save.
+
+"When it pays" on the Week page averages the last 60 days by weekday and hour. Only a
+shift's total is entered, so its pay is spread evenly over its hours. An hour is called
+the best only with 4 or more hours worked in it.
 
 ## Your data
 
@@ -179,7 +185,7 @@ the `.venv` above and Apple's command line tools. Build it again if you move thi
 .venv/bin/python -m unittest
 ```
 
-198 tests. They use made-up data and temporary folders, and never the network.
+212 tests. They use made-up data and temporary folders, and never the network.
 
 ## Stack
 

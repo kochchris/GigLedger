@@ -10,7 +10,14 @@ work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 
 new="$work/GigLedger.app"
-mkdir -p "$new/Contents/MacOS" "$dest"
+mkdir -p "$new/Contents/MacOS" "$new/Contents/Resources" "$dest"
+icons="$work/GigLedger.iconset"
+mkdir "$icons"
+for size in 16 32 128 256 512; do
+  cp "$project/desktop/icon/png/mac-$size.png" "$icons/icon_${size}x$size.png"
+  cp "$project/desktop/icon/png/mac-$((size * 2)).png" "$icons/icon_${size}x$size@2x.png"
+done
+iconutil -c icns "$icons" -o "$new/Contents/Resources/GigLedger.icns"
 plist="$new/Contents/Info.plist"
 cat > "$plist" <<'PLIST'
 <?xml version="1.0" encoding="UTF-8"?>
@@ -19,6 +26,7 @@ cat > "$plist" <<'PLIST'
 <dict>
   <key>CFBundleIdentifier</key><string>local.gigledger</string>
   <key>CFBundleName</key><string>GigLedger</string>
+  <key>CFBundleIconFile</key><string>GigLedger</string>
   <key>CFBundleExecutable</key><string>GigLedger</string>
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleShortVersionString</key><string>1.0</string>

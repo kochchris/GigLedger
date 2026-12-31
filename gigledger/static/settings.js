@@ -5,28 +5,49 @@ const gasForm = document.getElementById("gas-auto");
 const auto = document.getElementById("auto");
 const home = document.getElementById("home");
 const irs = document.getElementById("irs");
+const pushForm = document.getElementById("push-form");
 const pushEnds = document.getElementById("push_week_ends");
 const backup = document.getElementById("backup");
-const pushError = document.getElementById("push-error");
+let targets = {};  // what the target is with push week on and off
+
+// The switches only change what's on screen; each form's button saves it.
+const isOn = (toggle) => toggle.getAttribute("aria-checked") === "true";
+const flip = (toggle) => toggle.setAttribute("aria-checked", String(!isOn(toggle)));
+const pushSaved = trackSaved(pushForm, () => JSON.stringify([isOn(push), isOn(push) && pushEnds.value]));
+const gasSaved = trackSaved(gasForm, () => JSON.stringify([isOn(auto), gasForm.eia_key.value.trim(), gasForm.gas_region.value]));
+
+function drawPush() {
+  const on = isOn(push);
+  document.getElementById("push-day").hidden = !on;
+  document.getElementById("push-note").textContent = `${on ? "On" : "Off"}: target is ${money(on ? targets.push : targets.weekly)}`;
+}
 
 function showPush(s) {
   push.disabled = false;
+  targets = { push: s.push_target, weekly: s.weekly_target };
   push.setAttribute("aria-checked", String(s.push_week));
   pushEnds.value = s.push_week_ends;
   pushEnds.min = s.today;
-  document.getElementById("push-note").textContent = `${s.push_week ? "On" : "Off"}: target is ${money(s.push_week ? s.push_target : s.weekly_target)}`;
+  drawPush();
 }
 
-function show(s) {
+function showMain(s) {
   for (const name of ["weekly_target", "push_target", "mpg", "gas_price"]) form.elements[name].value = s[name];
   form.vehicle_cost.value = s.vehicle_cost;
   form.vehicle_cost.placeholder = `IRS rate, now ${s.irs_rate}¢`;
+  showPerMile(s);
+}
+
+function show(s) {
+  showMain(s);
   showGas(s);
   showHome(s);
   irs.irs_rate_2027.value = s.irs_rate_2027;
   backup.backup_folder.value = s.backup.folder;
   showBackup(s);
   showPush(s);
+  pushSaved.reset();
+  gasSaved.reset();
 }
 
 function showBackup(s) {
@@ -43,10 +64,14 @@ function showHome(s) {
   for (const name of ["home_lat", "home_lng"]) home.elements[name].value = s[name];
 }
 
-function showGas(s) {
+function showPerMile(s) {
   document.getElementById("per-mile").textContent = `Gas works out to $${(s.new_shift_price / s.mpg).toFixed(3)} a mile at $${s.new_shift_price}`
     + `${s.gas_auto && s.eia.price ? " (EIA). The manual price is used if you turn auto off" : ""}. `
     + "New shifts use these gas numbers; shifts you've already logged keep theirs.";
+}
+
+function showGas(s) {
+  showPerMile(s);
   auto.disabled = false;
   auto.setAttribute("aria-checked", String(s.gas_auto));
   document.getElementById("auto-note").textContent = !s.gas_auto ? "Off: using your manual price"
@@ -56,7 +81,6 @@ function showGas(s) {
   region.value = s.gas_region;
   gasForm.eia_key.value = "";
   gasForm.eia_key.placeholder = s.has_eia_key ? "Saved. Paste a new one to replace it" : "Paste your key";
-  gasForm.querySelector("button.primary").textContent = s.gas_auto ? "Save" : "Save and turn on";
   const parts = [];
   if (s.eia.price) {
     const fetched = new Date(s.eia.fetched_at).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
@@ -68,33 +92,18 @@ function showGas(s) {
   document.getElementById("eia").replaceChildren(...parts);
 }
 
-async function setPush(on) {
-  push.disabled = true;
-  pushError.textContent = "";
-  try {
-    showPush(await api("/api/push-week", { method: "PUT", body: { on, push_week_ends: pushEnds.value } }));
-  } catch (err) {
-    pushError.textContent = err.message;
-    push.disabled = false;
-  }
-}
-push.onclick = () => setPush(push.getAttribute("aria-checked") !== "true");
-pushEnds.onchange = () => { if (push.getAttribute("aria-checked") === "true") setPush(true); };  // otherwise it's saved when you turn it on
+push.onclick = () => { flip(push); drawPush(); pushSaved.check(); };
+onSubmit(pushForm, async () => {
+  const s = await api("/api/push-week", { method: "PUT", body: { on: isOn(push), push_week_ends: pushEnds.value } });
+  showPush(s);
+  pushSaved.done(!s.push_week ? "Saved: push week is off" : s.push_week_ends ? `Saved: push week ends ${day(s.push_week_ends)}` : "Saved: push week is on until you turn it off");
+});
 
-async function setAuto(on) {
-  showGas(await api("/api/gas-auto", { method: "PUT", body: { on, eia_key: gasForm.eia_key.value, gas_region: gasForm.gas_region.value } }));
-}
-// The switch goes through the form too, so errors land beside the key.
-let turnTo = null;
-auto.onclick = () => {
-  if (gasForm.querySelector("button.primary").disabled) return;  // still saving
-  turnTo = auto.getAttribute("aria-checked") !== "true";
-  gasForm.requestSubmit();
-};
+auto.onclick = () => { flip(auto); gasSaved.check(); };
 onSubmit(gasForm, async () => {
-  const on = turnTo ?? true;
-  turnTo = null;
-  await setAuto(on);
+  const s = await api("/api/gas-auto", { method: "PUT", body: { on: isOn(auto), eia_key: gasForm.eia_key.value, gas_region: gasForm.gas_region.value } });
+  showGas(s);
+  gasSaved.done(s.gas_auto ? "Saved: using the EIA average" : "Saved: using your manual price");
 });
 
 onSubmit(home, async (data) => {
@@ -105,7 +114,10 @@ onSubmit(home, async (data) => {
 });
 
 onSubmit(form, async (data) => {
-  show(await api("/api/settings", { method: "PUT", body: Object.fromEntries(data) }));
+  const s = await api("/api/settings", { method: "PUT", body: Object.fromEntries(data) });
+  showMain(s);
+  targets = { push: s.push_target, weekly: s.weekly_target };
+  drawPush();
   save.textContent = "Saved";
   setTimeout(() => { save.textContent = "Save settings"; }, 2000);
 });

@@ -23,7 +23,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from gigledger import backup, checks, config, db, export, fuel, stations, tax, vehicle
+from gigledger import backup, checks, config, db, export, fuel, heatmap, stations, tax, vehicle
 from gigledger import shifts as sh
 from gigledger.access import LOCAL_HOSTS, PORT, Phone, refusal
 from gigledger.paths import ROOT, config_file, data_dir
@@ -37,6 +37,7 @@ PAGES = {"/": "dashboard.html", "/add": "add.html", "/edit": "add.html", "/shift
 # refused, and no site may embed them.
 CONTENT_POLICY = "; ".join((
     "default-src 'none'", "script-src 'self'", "style-src 'self'", "img-src 'self'", "connect-src 'self'",
+    "manifest-src 'self'",
     "base-uri 'none'", "form-action 'self'", "frame-ancestors 'none'"))
 
 
@@ -215,6 +216,10 @@ def period_json(label: str, p: tax.Period) -> dict:
             "deduction": dollars(p.deduction), "taxable": dollars(p.taxable), "owed": dollars(p.owed), "moved": dollars(p.moved)}
 
 
+def slot_json(s: heatmap.Slot) -> dict:
+    return {"day": s.day, "hour": s.hour, "minutes": s.minutes, "per_hour": dollars(s.per_hour)}
+
+
 def charts_json(conn: sqlite3.Connection, cfg: config.Config, today: date) -> dict:
     """Everything the Charts page draws. Days and weeks without shifts are zeros."""
     monday, sunday = sh.week_bounds(today)
@@ -233,10 +238,14 @@ def charts_json(conn: sqlite3.Connection, cfg: config.Config, today: date) -> di
         owed_sum += owed
         moved_sum += moved
         running.append({"start": week.isoformat(), "owed": dollars(owed_sum), "moved": dollars(moved_sum)})
+    recent = [s for s in shifts if today - timedelta(days=30) < s.date <= today]
+    slots = heatmap.slots([s for s in shifts if today - timedelta(days=heatmap.DAYS) < s.date <= today])
+    best = heatmap.best(slots)
     return {
         "daily": [{"date": d.isoformat(), "gross": dollars(t.gross), "gas": dollars(t.gas),
                    "net": dollars(t.net)} for d, t in by_day],
-        "hourly": [shift_json(s, cfg) for s in shifts if today - timedelta(days=30) < s.date <= today],
+        "hourly": [shift_json(s, cfg) for s in recent],
+        "heat": {"slots": [slot_json(s) for s in slots], "best": best and slot_json(best), "best_hours": heatmap.BEST_HOURS, "days": heatmap.DAYS},
         "weekly": [{"start": w.isoformat(), "gross": dollars(week_total(w).gross)}
                    for w in (monday - timedelta(weeks=n) for n in range(7, -1, -1))],
         "target": dollars(cfg.target_on(today)),

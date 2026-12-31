@@ -67,6 +67,23 @@ class PagesTest(WebCase):
                 self.assertEqual(self.client.get(asset).status_code, 200, asset)
             # The content policy refuses these, so they would silently not work.
             self.assertNotRegex(res.text, r"<style|style=|onclick=|<script>")
+            for icon in ('rel="manifest"', 'rel="icon"', 'rel="apple-touch-icon"'):
+                self.assertIn(icon, res.text, path)
+
+    def test_push_week_and_gas_switches_wait_for_a_save_button(self):
+        page = self.client.get("/settings").text
+        for form in ("push-form", "gas-auto"):
+            block = page.split(f'<form id="{form}"')[1].split("</form>")[0]
+            self.assertRegex(block, r'<button class="primary" disabled>Save')
+            self.assertIn('class="save-state" role="status"', block)
+        self.assertIn('id="push_week_ends"', page.split('<form id="push-form"')[1].split("</form>")[0])
+
+    def test_the_manifest_and_its_icons_load(self):
+        res = self.client.get("/static/manifest.webmanifest")
+        self.assertIn("manifest-src 'self'", res.headers["content-security-policy"])  # or browsers ignore it
+        for i in res.json()["icons"]:
+            image = self.client.get(i["src"])
+            self.assertEqual((image.status_code, image.headers["content-type"]), (200, "image/png"), i["src"])
 
 
 class ShiftsTest(WebCase):

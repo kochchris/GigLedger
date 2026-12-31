@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <!-- A delivery bag whose front is a ledger page. Full bleed: iOS and macOS round the corners. -->
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3a8bef"/><stop offset="1" stop-color="#174f9c"/></linearGradient>
+  </defs>
+  <rect width="1024" height="1024" fill="url(#sky)"/>
+  <path d="M372 372v-52a140 140 0 0 1 280 0v52" fill="none" stroke="#fff" stroke-width="60" stroke-linecap="round"/>
+  <path d="M276 356h472a40 40 0 0 1 40 37l31 400a56 56 0 0 1-56 60H261a56 56 0 0 1-56-60l31-400a40 40 0 0 1 40-37Z" fill="#fff"/>
+  <g fill="none" stroke-linecap="round" stroke-width="60">
+    <path d="M352 516h170M352 700h170" stroke="#9cc3f5"/>
+    <path d="M652 516h20M652 700h20" stroke="#f47230"/>
+  </g>
+</svg>

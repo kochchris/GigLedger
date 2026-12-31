@@ -58,6 +58,29 @@ function money(text) {
   return Number(text).toLocaleString("en-US", { style: "currency", currency: "USD" });
 }
 
+// A dollar figure with quiet cents that counts up the first time it's shown.
+const counted = new Set();
+const calm = matchMedia("(prefers-reduced-motion: reduce)");
+
+function countUp(text, key) {
+  const digits = el("span", { ariaHidden: "true" });
+  const draw = (t) => digits.replaceChildren(t.slice(0, -3), el("small", { textContent: t.slice(-3) }));
+  const final = money(text);
+  draw(final);  // the real number is there from the start, so nothing depends on the animation
+  if (!calm.matches && !counted.has(key)) {
+    const start = performance.now(), length = 750, value = Number(text);
+    const step = (now) => {
+      const t = Math.min(1, Math.max(0, now - start) / length);
+      draw(t < 1 ? money(value * (1 - (1 - t) ** 3)) : final);
+      if (t < 1) requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
+  }
+  counted.add(key);
+  // Screen readers get the final number once, never the counting.
+  return [el("span", { className: "sr-only", textContent: final }), digits];
+}
+
 function day(iso) {
   const [y, m, d] = iso.split("-").map(Number);
   return new Date(y, m - 1, d).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" });
@@ -119,6 +142,23 @@ function onSubmit(form, send) {
       button.disabled = false;
     }
   });
+}
+
+// For forms with a switch: nothing is saved until the button is pressed, and the line
+// beside it says whether what you see is saved. now() describes the form as it stands.
+function trackSaved(form, now) {
+  const button = form.querySelector("button.primary"), state = form.querySelector(".save-state");
+  let saved = now();
+  const say = (text, kind = "") => { state.textContent = text; state.className = `save-state small ${kind}`; };
+  const check = () => {
+    const dirty = now() !== saved;
+    button.disabled = !dirty;
+    say(dirty ? "Not saved yet" : "", dirty ? "ok" : "");
+  };
+  form.addEventListener("input", check);
+  form.addEventListener("change", check);
+  // onSubmit turns the button back on when it's done, so settle after that.
+  return { check, done(text) { saved = now(); setTimeout(() => { check(); if (now() === saved) say(`✓ ${text}`, "good"); }); }, reset() { saved = now(); check(); } };
 }
 
 // Record money moved for tax. Starts at what's still to move; any part of it is fine.

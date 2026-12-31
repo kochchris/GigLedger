@@ -51,7 +51,7 @@ function chartCard({ title, note, legend = [], line = false, stacked = false, ti
     const bands = points.map((_, i) => svg("rect", { class: "band", x: m.left + slot * i, y: m.top - 6, width: slot, height: base - m.top + 6 }));
     root.append(...bands);
 
-    const every = Math.ceil(46 / slot);
+    const every = Math.ceil((slot < 40 ? 58 : 46) / slot);  // the last label shifts left when bars are thin
     points.forEach((p, i) => {
       if ((points.length - 1 - i) % every) return;
       const last = i === points.length - 1 && slot < 40;
