@@ -6,7 +6,7 @@ import json
 import re
 import tempfile
 import unittest
-from datetime import date
+from datetime import date, time
 from decimal import Decimal as D
 from pathlib import Path
 from unittest import mock
@@ -35,7 +35,8 @@ class WebCase(unittest.TestCase):
         self.root = Path(tmp.name)
         (self.root / "data").mkdir()
         self.today = TODAY
-        self.app = create_app(self.root, ME, today=lambda: self.today)
+        self.clock = time(12, 0)
+        self.app = create_app(self.root, ME, today=lambda: self.today, clock=lambda: self.clock)
         self.client = TestClient(self.app, base_url="http://127.0.0.1:8020")
         self.addCleanup(self.client.close)
 
@@ -206,9 +207,9 @@ class WeekTest(WebCase):
     def test_pace_and_recent(self):
         for day in ("2020-12-02", "2020-12-14", "2020-12-15", "2020-12-20", "2020-12-21", "2020-12-22"):
             self.add(date=day)
-        w = self.week()  # Wednesday, 206 of 500: more than 2/7, less than 3/7
-        w["pace"] = {k: w["pace"][k] for k in ("state", "per_day", "days")}  # test_true_cost.py has the rest
-        self.assertEqual(w["pace"], {"state": "on", "per_day": "74.00", "days": ["2020-12-24", "2020-12-25", "2020-12-26", "2020-12-27"]})
+        w = self.week()  # Wednesday, 206 of 500: more than 2/7
+        w["pace"] = {k: w["pace"][k] for k in ("state", "need", "days")}  # test_pace.py has the rest
+        self.assertEqual(w["pace"], {"state": "ahead", "need": "294.00", "days": ["2020-12-23", "2020-12-24", "2020-12-25", "2020-12-26", "2020-12-27"]})
         self.assertEqual([s["date"][-2:] for s in w["recent"]], ["22", "21", "20", "15", "14"])
 
     def test_tax_left_all_time(self):

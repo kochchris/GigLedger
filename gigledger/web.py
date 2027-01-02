@@ -12,7 +12,7 @@ import threading
 import webbrowser
 from contextlib import closing
 from dataclasses import replace
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, time, timedelta
 from decimal import Decimal
 from pathlib import Path as FilePath
 from typing import Annotated, Callable, Literal
@@ -24,6 +24,7 @@ from pydantic import BaseModel, Field
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from gigledger import backup, checks, config, db, export, fuel, heatmap, stations, tax, vehicle
+from gigledger import pace as pacing
 from gigledger import shifts as sh
 from gigledger.access import LOCAL_HOSTS, PORT, Phone, refusal
 from gigledger.paths import ROOT, config_file, data_dir
@@ -77,6 +78,17 @@ class SettingsForm(BaseModel):
 class PushWeek(BaseModel):
     on: bool
     push_week_ends: str | None = None  # blank is no end date; missing keeps the saved one
+
+
+class WeekBlocks(BaseModel):
+    """Each day's blocks, like "10am-12pm, 3pm-6pm". Blank is a day off."""
+    mon: str
+    tue: str
+    wed: str
+    thu: str
+    fri: str
+    sat: str
+    sun: str
 
 
 class GasAuto(BaseModel):
@@ -254,7 +266,7 @@ def charts_json(conn: sqlite3.Connection, cfg: config.Config, today: date) -> di
 
 
 def create_app(root: FilePath, phone: Phone | None = None, today: Callable[[], date] = date.today,
-               now: Callable[[], datetime] = fuel.now_utc) -> FastAPI:
+               now: Callable[[], datetime] = fuel.now_utc, clock: Callable[[], time] = lambda: datetime.now().time()) -> FastAPI:
     app = FastAPI(title="GigLedger", docs_url=None, redoc_url=None, openapi_url=None)
     config_path = config_file(root)
 
@@ -280,7 +292,7 @@ def create_app(root: FilePath, phone: Phone | None = None, today: Callable[[], d
         extremes = sh.best_and_worst(shifts)
         target = cfg.target_on(today())
         recent = sh.total(db.shifts_between(conn, *sh.trailing(today()))).per_hour
-        pace = sh.pace(combined.gross, target, today(), recent)
+        pace = pacing.pace(combined.gross, target, datetime.combine(today(), clock()), cfg.schedule, recent)
         unmoved = tax_left(conn)
         return {
             "start": monday.isoformat(), "end": sunday.isoformat(),
@@ -291,9 +303,11 @@ def create_app(root: FilePath, phone: Phone | None = None, today: Callable[[], d
             "push_week_ends": cfg.push_week_ends.isoformat() if cfg.push_on(today()) and cfg.push_week_ends else None,
             "target_left": dollars(max(target - combined.gross, Decimal(0))),
             "percent": f"{combined.gross / target * 100:.0f}",
-            "pace": {"state": pace.state, "per_day": dollars(pace.per_day), "expected": dollars(pace.expected),
+            "pace": {"state": pace.state, "need": dollars(pace.need), "expected": dollars(pace.expected),
                      "difference": dollars(pace.difference), "hours": None if pace.hours is None else f"{pace.hours:.1f}",
-                     "recent_per_hour": dollars(recent), "days": [d.isoformat() for d in pace.days]},
+                     "recent_per_hour": dollars(recent), "days": [d.isoformat() for d in pace.days],
+                     "scheduled": pace.scheduled, "blocks_left": pace.blocks_left, "hours_left": f"{pace.hours_left:.1f}",
+                     "forecast_gap": dollars(pace.forecast_gap)},
             # overdue: some of it is from before this week
             "tax_left": dollars(unmoved), "tax_overdue": unmoved > combined.tax, "today": today().isoformat(),
             "recent": [shift_json(s, cfg) for s in db.recent_shifts(conn, 5)],
@@ -414,6 +428,7 @@ def create_app(root: FilePath, phone: Phone | None = None, today: Callable[[], d
         made = backup.load_status(root)
         return {"push_week": cfg.push_on(today()), "today": today().isoformat(),
                 "push_week_ends": cfg.push_week_ends.isoformat() if cfg.push_on(today()) and cfg.push_week_ends else "",
+                "schedule": {name: pacing.show_blocks(blocks) for name, blocks in zip(pacing.DAYS, cfg.schedule)},
                 "vehicle_cost": "" if cfg.vehicle_cost is None else f"{cfg.vehicle_cost.normalize():f}",
                 "irs_rate": f"{vehicle.rate(today(), replace(cfg, vehicle_cost=None)).normalize():f}", **{key: str(getattr(cfg, key)) for key in config.NUMBERS},
                 **{key: "" if getattr(cfg, key) is None else str(getattr(cfg, key)) for key in config.PLACE},
@@ -449,6 +464,14 @@ def create_app(root: FilePath, phone: Phone | None = None, today: Callable[[], d
         if body.on and body.push_week_ends is not None:
             ends = read(body, "push_week_ends", lambda t: config.parse_push_end(t, today()))
         config.save(config_path, replace(cfg, push_week=body.on, push_week_ends=ends if body.on else None))
+        return settings_json()
+
+    @app.put("/api/schedule")
+    def put_schedule(form: WeekBlocks) -> dict:
+        schedule = tuple(read(form, name, pacing.parse_blocks) for name in pacing.DAYS)
+        if name := pacing.overlapping_day(schedule):
+            raise Refused("This starts before the last block of the day before is over.", field=name)
+        config.save(config_path, replace(config.load(config_path), schedule=schedule))
         return settings_json()
 
     @app.put("/api/gas-auto")

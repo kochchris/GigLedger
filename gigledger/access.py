@@ -29,6 +29,7 @@ PHONE_CHANGES = [(method, re.compile(path)) for method, path in (
     ("PUT", r"/api/irs-rate"),
     ("PUT", r"/api/settings"),
     ("PUT", r"/api/push-week"),
+    ("PUT", r"/api/schedule"),
     ("PUT", r"/api/gas-auto"),
     ("PUT", r"/api/home"),
     ("PUT", r"/api/backup-folder"),

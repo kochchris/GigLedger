@@ -8,12 +8,14 @@ const irs = document.getElementById("irs");
 const pushForm = document.getElementById("push-form");
 const pushEnds = document.getElementById("push_week_ends");
 const backup = document.getElementById("backup");
+const blocks = document.getElementById("blocks");
 let targets = {};  // what the target is with push week on and off
 
 // The switches only change what's on screen; each form's button saves it.
 const isOn = (toggle) => toggle.getAttribute("aria-checked") === "true";
 const flip = (toggle) => toggle.setAttribute("aria-checked", String(!isOn(toggle)));
 const pushSaved = trackSaved(pushForm, () => JSON.stringify([isOn(push), isOn(push) && pushEnds.value]));
+const blocksSaved = trackSaved(blocks, () => JSON.stringify([...new FormData(blocks).values()].map((v) => v.trim())));
 const gasSaved = trackSaved(gasForm, () => JSON.stringify([isOn(auto), gasForm.eia_key.value.trim(), gasForm.gas_region.value]));
 
 function drawPush() {
@@ -31,6 +33,10 @@ function showPush(s) {
   drawPush();
 }
 
+function showBlocks(s) {
+  for (const [name, text] of Object.entries(s.schedule)) blocks.elements[name].value = text;
+}
+
 function showMain(s) {
   for (const name of ["weekly_target", "push_target", "mpg", "gas_price"]) form.elements[name].value = s[name];
   form.vehicle_cost.value = s.vehicle_cost;
@@ -46,6 +52,8 @@ function show(s) {
   backup.backup_folder.value = s.backup.folder;
   showBackup(s);
   showPush(s);
+  showBlocks(s);
+  blocksSaved.reset();
   pushSaved.reset();
   gasSaved.reset();
 }
@@ -97,6 +105,11 @@ onSubmit(pushForm, async () => {
   const s = await api("/api/push-week", { method: "PUT", body: { on: isOn(push), push_week_ends: pushEnds.value } });
   showPush(s);
   pushSaved.done(!s.push_week ? "Saved: push week is off" : s.push_week_ends ? `Saved: push week ends ${day(s.push_week_ends)}` : "Saved: push week is on until you turn it off");
+});
+
+onSubmit(blocks, async (data) => {
+  showBlocks(await api("/api/schedule", { method: "PUT", body: Object.fromEntries(data) }));
+  blocksSaved.done("Saved");
 });
 
 auto.onclick = () => { flip(auto); gasSaved.check(); };

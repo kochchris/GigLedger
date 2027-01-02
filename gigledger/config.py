@@ -6,6 +6,7 @@ from datetime import date
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
 
+from gigledger import pace
 from gigledger.paths import write_private
 
 
@@ -19,6 +20,7 @@ class Config:
     push_target: Decimal = Decimal("750")
     push_week: bool = False  # stays on until switched off, or the day below is over
     push_week_ends: date | None = None  # the last day of it
+    schedule: pace.Schedule = pace.NO_BLOCKS  # the blocks you plan to work each week (pace.py)
     mpg: Decimal = Decimal("30")
     gas_price: Decimal = Decimal("3.00")  # per gallon; the fallback when gas_auto is on
     gas_auto: bool = False  # use EIA's weekly average (fuel.py)
@@ -81,6 +83,8 @@ def load(path: Path) -> Config:
             config = replace(config, push_week_ends=date.fromisoformat(config.push_week_ends))
         except (TypeError, ValueError):
             raise ConfigError(f"{path}: push_week_ends must be a date like 2026-01-31") from None
+    if "schedule" in raw:
+        config = replace(config, schedule=read_schedule(path, raw["schedule"]))
     for key in SWITCHES:
         if not isinstance(getattr(config, key), bool):
             raise ConfigError(f"{path}: {key} must be true or false")
@@ -91,6 +95,21 @@ def load(path: Path) -> Config:
     if not isinstance(config.backup_folder, str):
         raise ConfigError(f"{path}: backup_folder must be text in quotes")
     return config
+
+
+def read_schedule(path: Path, saved: object) -> pace.Schedule:
+    """{"sat": "10am-12pm, 3pm-6pm"}; a missing day is a day off."""
+    if not isinstance(saved, dict) or not set(saved) <= set(pace.DAYS) or not all(isinstance(v, str) for v in saved.values()):
+        raise ConfigError(f"{path}: schedule must be like {{\"sat\": \"10am-12pm, 3pm-6pm\"}}")
+    days = []
+    for name in pace.DAYS:
+        try:
+            days.append(pace.parse_blocks(saved.get(name, "")))
+        except ValueError as exc:
+            raise ConfigError(f"{path}: schedule, {name}: {exc}") from None
+    if name := pace.overlapping_day(tuple(days)):
+        raise ConfigError(f"{path}: schedule, {name}: the block before it isn't over yet")
+    return tuple(days)
 
 
 def parse_setting(text: str) -> Decimal:
@@ -186,6 +205,9 @@ def save(path: Path, config: Config) -> None:
     raw.pop("backup_folder", None)
     if config.backup_folder:
         raw["backup_folder"] = config.backup_folder
+    raw.pop("schedule", None)
+    if any(config.schedule):
+        raw["schedule"] = {name: pace.show_blocks(blocks) for name, blocks in zip(pace.DAYS, config.schedule) if blocks}
     for key in SWITCHES:
         raw[key] = getattr(config, key)
     for key in (*NUMBERS, *PLACE):

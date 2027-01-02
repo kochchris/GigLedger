@@ -2,7 +2,7 @@
 import re
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
-from decimal import ROUND_CEILING, ROUND_HALF_UP, Decimal, InvalidOperation
+from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 
 APPS = ("doordash", "grubhub", "uber")  # a tag only: they run at the same time, so no math is split by app
 TAX_RATE = Decimal("0.20")
@@ -107,31 +107,6 @@ def total(shifts: list[Shift]) -> Totals:
         miles=sum((s.miles for s in shifts), Decimal(0)),
         tolls=sum((s.tolls for s in shifts), Decimal(0)),
     )
-
-
-@dataclass(frozen=True)
-class Pace:
-    state: str              # hit, ahead, on or behind
-    expected: Decimal       # an even share of the target, through the end of today
-    difference: Decimal     # gross - expected; negative is behind
-    per_day: Decimal        # whole dollars needed on each of the days below
-    days: tuple[date, ...]  # days left after today; on Sunday, just today
-    hours: Decimal | None   # to reach the target at the recent $/hour, if there is one
-
-
-def pace(gross: Decimal, target: Decimal, today: date, per_hour: Decimal | None = None) -> Pace:
-    """An even share of the target is due each day. Today isn't over, so you're
-    behind only if you haven't covered the days before it, and ahead once you've
-    covered today as well."""
-    done = today.weekday()  # full days before today: Monday 0, Sunday 6
-    days = tuple(today + timedelta(days=n) for n in range(1, 7 - done)) or (today,)
-    expected = cents(target * (done + 1) / 7)
-    left = target - gross
-    if left <= 0:
-        return Pace("hit", expected, gross - expected, Decimal(0), days, Decimal(0))
-    state = "behind" if gross * 7 < target * done else "ahead" if gross * 7 > target * (done + 1) else "on"
-    return Pace(state, expected, gross - expected, (left / len(days)).quantize(Decimal(1), rounding=ROUND_CEILING), days,
-                ratio(left, per_hour) if per_hour else None)
 
 
 def trailing(today: date) -> tuple[date, date]:

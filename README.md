@@ -71,9 +71,12 @@ shift, an unlikely $/hour, too many miles for the time, or a very long shift. It
 stops you saving. In the web form you can also enter odometer readings, and it works out
 the miles.
 
-Pace on the dashboard spreads the weekly target evenly over seven days. Today
-isn't over, so you're behind only if you haven't covered the days before it. It also
-says how many hours are left at your average $/hour over the last four weeks.
+Pace on the dashboard goes by your weekly blocks (Settings > Weekly blocks), not calendar
+days. What's expected by now grows only while a block is running, never overnight. If you're
+short of it, it says "Behind pace" only once today's last block is over, or if the blocks
+left this week, at your average $/hour over the last four weeks, wouldn't reach the target.
+A block counts as left until it ends. With no blocks set, each day before today counts as an
+even seventh of the target.
 
 "Cash" figures take off estimated gas only. "True" figures take off the whole cost of the
 car instead (gas, wear, repairs, insurance) at a flat rate per mile: the IRS standard rate

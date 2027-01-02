@@ -72,42 +72,17 @@ class TrueFiguresTest(NovemberCase):
         self.assertEqual(config.load(config_file(self.root)).vehicle_cost, 0)
 
 
-class PaceTest(unittest.TestCase):
-    def pace(self, day, gross, per_hour="25"):  # Nov 16 is a Monday; 100 a day
-        return sh.pace(D(gross), D(700), date(2026, 11, day), per_hour and D(per_hour))
-
-    def test_monday_and_sunday(self):
-        p = self.pace(16, "0")
-        self.assertEqual((p.state, p.expected, p.difference, p.per_day, len(p.days), p.hours), ("on", 100, -100, 117, 6, 28))
-        p = self.pace(22, "500")
-        self.assertEqual((p.state, p.expected, p.difference, p.per_day, [d.day for d in p.days], p.hours), ("behind", 700, -200, 200, [22], 8))
-
-    def test_ahead_and_behind_midweek(self):
-        for gross, state, difference in (("199", "behind", -101), ("200", "on", -100), ("300", "on", 0), ("350", "ahead", 50)):
-            p = self.pace(18, gross)
-            self.assertEqual((p.state, p.difference), (state, difference), gross)
-
-    def test_target_met_early(self):
-        for gross, over in (("700", 500), ("912.50", D("712.50"))):
-            p = self.pace(17, gross)
-            self.assertEqual((p.state, p.per_day, p.hours, p.difference), ("hit", 0, 0, over))
-
-    def test_no_hours_without_a_recent_rate(self):
-        self.assertIsNone(self.pace(18, "0", None).hours)
-        self.assertIsNone(self.pace(18, "0", "0").hours)
-
+class PaceOnTheWeekTest(NovemberCase):
     def test_trailing_four_weeks_is_28_days(self):
         first, last = sh.trailing(date(2026, 11, 18))
         self.assertEqual(((last - first).days, first), (27, date(2026, 10, 22)))
 
-
-class PaceOnTheWeekTest(NovemberCase):
     def test_hours_use_only_the_last_four_weeks(self):
         self.add(date="2026-10-21", gross="4000")  # one day too old
         self.add(date="2026-10-22", gross="60")
         self.add(gross="100")
         p = self.client.get("/api/week").json()["pace"]
-        self.assertEqual((p["recent_per_hour"], p["hours"], p["expected"], p["difference"]), ("20.00", "20.0", "214.29", "-114.29"))
+        self.assertEqual((p["recent_per_hour"], p["hours"], p["expected"], p["difference"]), ("20.00", "20.0", "142.86", "-42.86"))
 
     def test_nothing_logged(self):
         p = self.client.get("/api/week").json()["pace"]

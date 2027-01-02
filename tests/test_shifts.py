@@ -111,33 +111,6 @@ class TotalsTest(unittest.TestCase):
         self.assertEqual((t.gross, t.tax, t.per_hour, t.per_mile), (0, 0, None, None))
 
 
-class PaceTest(unittest.TestCase):
-    def pace(self, day, gross, target="1000"):  # Dec 21 is a Monday
-        p = sh.pace(D(gross), D(target), date(2020, 12, day))
-        return p.state, p.per_day, [d.day for d in p.days]
-
-    def test_the_example(self):
-        self.assertEqual(self.pace(25, "560"), ("behind", 220, [26, 27]))
-
-    def test_each_weekday(self):
-        # target 700: 100 a day. Behind below the days already over; ahead above today's share too.
-        for day, left in zip(range(21, 28), ([22, 23, 24, 25, 26, 27], [23, 24, 25, 26, 27], [24, 25, 26, 27], [25, 26, 27], [26, 27], [27], [27])):
-            due, share = (day - 21) * 100, (day - 20) * 100
-            for gross, state in ((due - 1, "behind"), (due, "on"), (share, "on"), (share + 1, "ahead")):
-                if 0 <= gross < 700:
-                    with self.subTest(day=day, gross=gross):
-                        need = -(-(700 - gross) // len(left))  # rounded up
-                        self.assertEqual(self.pace(day, gross, "700"), (state, need, left))
-
-    def test_rounding_up_always_reaches_the_target(self):
-        self.assertEqual(self.pace(25, "437.21")[1] * 2 + D("437.21") >= 1000, True)
-
-    def test_target_hit_on_any_day(self):
-        for day in range(21, 28):
-            for gross in ("1000", "1200.50"):
-                self.assertEqual(self.pace(day, gross)[:2], ("hit", 0))
-
-
 class WeekBoundsTest(unittest.TestCase):
     def test_monday_and_sunday_share_a_week(self):
         week = (date(2020, 12, 21), date(2020, 12, 27))

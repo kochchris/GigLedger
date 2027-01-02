@@ -33,6 +33,47 @@
         <p class="form-error" role="alert"></p>
         <div class="actions save-row"><button class="primary" disabled>Save push week</button><span class="save-state" role="status"></span></div>
       </form>
+      <form id="blocks" class="card fields" novalidate>
+        <h2 class="wide">Weekly blocks</h2>
+        <p class="muted small wide">When you plan to deliver, like 10am-12pm, 3pm-6pm. Pace expects money only for these hours. Leave a day off blank.</p>
+        <div class="field wide">
+          <label for="mon">Monday</label>
+          <input id="mon" name="mon" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Off">
+          <p class="field-error" id="mon-error"></p>
+        </div>
+        <div class="field wide">
+          <label for="tue">Tuesday</label>
+          <input id="tue" name="tue" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Off">
+          <p class="field-error" id="tue-error"></p>
+        </div>
+        <div class="field wide">
+          <label for="wed">Wednesday</label>
+          <input id="wed" name="wed" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Off">
+          <p class="field-error" id="wed-error"></p>
+        </div>
+        <div class="field wide">
+          <label for="thu">Thursday</label>
+          <input id="thu" name="thu" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Off">
+          <p class="field-error" id="thu-error"></p>
+        </div>
+        <div class="field wide">
+          <label for="fri">Friday</label>
+          <input id="fri" name="fri" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Off">
+          <p class="field-error" id="fri-error"></p>
+        </div>
+        <div class="field wide">
+          <label for="sat">Saturday</label>
+          <input id="sat" name="sat" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Off">
+          <p class="field-error" id="sat-error"></p>
+        </div>
+        <div class="field wide">
+          <label for="sun">Sunday</label>
+          <input id="sun" name="sun" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Off">
+          <p class="field-error" id="sun-error"></p>
+        </div>
+        <p class="form-error wide" role="alert"></p>
+        <div class="actions save-row wide"><button class="primary" disabled>Save blocks</button><span class="save-state" role="status"></span></div>
+      </form>
       <form id="gas-auto" class="card" novalidate>
         <button id="auto" type="button" class="switch" role="switch" aria-checked="false" disabled>
           <span><strong>Auto gas price</strong><span id="auto-note" class="muted">EIA weekly average</span></span>

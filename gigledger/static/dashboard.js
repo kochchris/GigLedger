@@ -1,12 +1,12 @@
 const content = document.getElementById("content");
 
-// Half a dial from $0 to the target, with a mark where an even pace would be tonight.
+// Half a dial from $0 to the target, with a mark at what's expected by now.
 function gauge(w) {
   const gross = Number(w.combined.gross), target = Number(w.target), expected = Number(w.pace.expected);
   const share = Math.min(gross / target, 1) * 100, R = 84, CX = 100, CY = 98;
   const arc = `M${CX - R} ${CY}A${R} ${R} 0 0 1 ${CX + R} ${CY}`;
   const node = svg("svg", { class: gross >= target ? "gauge met" : "gauge", viewBox: "0 0 200 122", role: "img",
-    "aria-label": `${w.percent}% of the ${money(w.target)} target. An even pace is ${money(w.pace.expected)} by tonight.` },
+    "aria-label": `${w.percent}% of the ${money(w.target)} target. ${money(w.pace.expected)} is expected by now.` },
     svg("path", { class: "rest", d: arc }));
   if (share > 0) node.append(svg("path", { class: "done", d: arc, pathLength: 100, "stroke-dasharray": `${share} 100` }));
   const angle = Math.PI * (1 - Math.min(expected / target, 1));
@@ -29,24 +29,34 @@ function gaugeCard(w) {
     el("div", { className: "dial-face" }, gauge(w), el("div", { className: "reading" },
       el("p", { className: "big figure" }, ...countUp(w.combined.gross, "gross")), el("p", { className: "muted small", textContent: `gross · ${w.percent}%` }))),
     el("p", { className: "small dial-key" }, left > 0 ? `${money(w.target_left)} to go of ${money(w.target)}` : `Target: ${money(w.target)}`,
-      el("span", { className: "muted" }, el("i", {}), "even pace tonight")),
+      el("span", { className: "muted" }, el("i", {}), "expected by now")),
     paceLine(w.pace));
   return card;
 }
 
 function paceLine(p) {
   if (p.state === "hit") return el("p", { className: "pace good", textContent: "Target hit" });
-  const by = money(String(Math.abs(p.difference)));
-  const name = (iso) => new Date(...iso.split("-").map((n, i) => n - (i === 1))).toLocaleDateString("en-US", { weekday: "short" });
-  const [first, last] = [p.days[0], p.days.at(-1)];
-  const amount = Number(p.per_day).toLocaleString("en-US");
-  const need = p.days.length > 1 ? `$${amount}/day ${name(first)}–${name(last)}` : `$${amount} ${name(first)}`;
-  const [label, color] = { behind: ["Behind pace", "ok"], on: ["On pace", "good"], ahead: ["Ahead of pace", "good"] }[p.state];
-  const standing = { behind: `${by} short of the ${money(p.expected)} expected by tonight`, on: Number(p.difference) ? `${by} more today keeps you there` : "right on today's share",
-    ahead: `${by} over the ${money(p.expected)} expected by tonight` }[p.state];
-  const hours = p.hours === null ? "" : `, about ${p.hours} h at your 4-week average of ${money(p.recent_per_hour)}/hour`;
+  const by = money(String(Math.abs(p.difference))), due = `the ${money(p.expected)} expected by now`;
+  const [label, color] = { behind: ["Behind pace", "ok"], open: ["Still time", ""], on: ["On pace", "good"], ahead: ["Ahead of pace", "good"] }[p.state];
+  const standing = {
+    behind: p.forecast_gap === null ? `${by} short of ${due}` : `at your 4-week average, the blocks left end the week about ${money(p.forecast_gap)} short`,
+    open: `${by} under ${due}, with ${p.hours_left} h of blocks left`,
+    on: Number(p.expected) ? `right at ${due}` : "nothing is expected yet",
+    ahead: `${by} over ${due}` }[p.state];
   return el("div", { className: "pace" }, el("p", {}, el("strong", { className: color, textContent: label }), `: ${standing}.`),
-    el("p", { className: "muted small", textContent: `Need ${need}${hours}.` }));
+    el("p", { className: "muted small", textContent: needLine(p) }),
+    ...(p.scheduled ? [] : [el("p", { className: "muted small" }, "Going by days. ", el("a", { href: "/settings#blocks", textContent: "Set your weekly blocks" }), " to go by the hours you plan to work.")]));
+}
+
+// "Need $250 across Sat+Sun blocks": what's left to earn, and the days there are to earn it.
+function needLine(p) {
+  const amount = `$${Number(p.need).toLocaleString("en-US")}`;
+  if (!p.days.length) return `${amount} to go, and no blocks left this week.`;
+  const names = p.days.map((iso) => new Date(...iso.split("-").map((n, i) => n - (i === 1))).toLocaleDateString("en-US", { weekday: "short" }));
+  const where = !p.scheduled ? (names.length > 1 ? `over ${names[0]}–${names.at(-1)}` : `on ${names[0]}`)
+    : p.blocks_left === 1 ? `in the ${names[0]} block` : `across ${names.join("+")} blocks`;
+  const hours = p.hours === null ? "" : `, about ${p.hours} h at your 4-week average of ${money(p.recent_per_hour)}/hour`;
+  return `Need ${amount} ${where}${hours}.`;
 }
 
 function stat(name, label, value, band) {
